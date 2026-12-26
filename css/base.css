@@ -1,0 +1,146 @@
+/* Grundlayout für alle Themes: Anordnung und Umbruch, keine Farben, Schriften oder Effekte. */
+
+*,
+*::before,
+*::after {
+    box-sizing: border-box;
+}
+
+html {
+    text-size-adjust: 100%;
+    -webkit-text-size-adjust: 100%;
+}
+
+body {
+    margin: 0;
+}
+
+img {
+    max-width: 100%;
+    height: auto;
+    vertical-align: middle;
+}
+
+h1, h2, h3, p, blockquote, ul {
+    margin: 0;
+    padding: 0;
+}
+
+address, cite {
+    font-style: normal;
+}
+
+button, input {
+    margin: 0;
+    font: inherit;
+}
+
+button {
+    cursor: pointer;
+}
+
+.container {
+    max-width: 940px;
+    margin-inline: auto;
+}
+
+.masthead {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 20px;
+    align-items: start;
+}
+
+.badges, .awards, .hammertime {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+}
+
+.awards, .hammertime {
+    justify-content: center;
+}
+
+.construction {
+    display: block;
+    margin-inline: auto;
+}
+
+.ticker {
+    overflow: hidden;
+}
+
+.site-nav ul {
+    display: flex;
+    flex-wrap: wrap;
+    list-style: none;
+}
+
+.site-nav a {
+    display: flex;
+}
+
+.columns {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 20px;
+}
+
+.quotes, .site-footer {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 20px;
+}
+
+.alert {
+    display: flex;
+    align-items: flex-start;
+}
+
+.alert-close {
+    margin-left: auto;
+}
+
+.loading {
+    max-width: 300px;
+}
+
+.progress {
+    overflow: hidden;
+}
+
+.progress .bar {
+    height: 100%;
+}
+
+.search {
+    display: grid;
+    grid-template-columns: 160px 1fr;
+    gap: 20px;
+}
+
+.search-controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    align-self: start;
+    gap: 5px;
+}
+
+@media (max-width: 979px) {
+    .container {
+        padding-inline: 15px;
+    }
+}
+
+@media (max-width: 767px) {
+    .masthead, .columns, .search {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .site-footer {
+        flex-direction: column;
+    }
+}
