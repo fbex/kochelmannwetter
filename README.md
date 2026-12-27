@@ -2,6 +2,8 @@
 
 A weather app for the browser: current weather, the next 24 hours, ten days and official alerts, below a sky that is rendered live from the forecast. A hobby project without ads, tracking or a backend.
 
+**[Open the app](https://kochelmannwetter.gestein-restaurant-1g.workers.dev)**
+
 The user interface is German. Everything technical in this repository is English.
 
 ## Development

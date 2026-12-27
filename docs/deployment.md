@@ -2,6 +2,8 @@
 
 The app is a set of static files, hosted on Cloudflare Workers. The build writes them to `.cloudflare/output/v1/`, and Cloudflare's command line tool `cf` uploads that folder. `cloudflare.config.ts` holds the name of the Worker.
 
+Live app: https://kochelmannwetter.gestein-restaurant-1g.workers.dev
+
 ## Automatic builds
 
 Cloudflare builds the app from GitHub. A push to `main` updates the live app, and pull requests get a preview. The settings are part of the Cloudflare dashboard, not of this repository:
