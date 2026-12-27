@@ -18,7 +18,11 @@ export default defineConfig({
 		expect: { requireAssertions: true },
 		coverage: {
 			// Only logic that runs without a browser. The browser tests cover the rest.
-			include: ['src/lib/{format,weather}/**/*.ts', 'src/lib/sky/scene.ts'],
+			include: [
+				'src/lib/{format,weather}/**/*.ts',
+				'src/lib/sky/scene.ts',
+				'src/lib/radar/scale.ts'
+			],
 			exclude: ['**/*.spec.ts'],
 			reporter: ['text', 'html'],
 			thresholds: { lines: 90 }

@@ -101,6 +101,32 @@ export interface WeatherAlert {
 export type AlertResult =
 	{ status: 'ok'; alerts: WeatherAlert[] } | { status: 'not-covered' } | { status: 'unavailable' };
 
+/** Precipitation around a place at one moment. */
+export interface RadarFrame {
+	time: number;
+	/** True for a forecast, false for a measurement. */
+	forecast: boolean;
+	/** Rate at the requested place. */
+	rate: number;
+	/**
+	 * Rates in hundredths of mm/h, to keep the many values small. The rows run from north to south
+	 * and are evenly spaced in Web Mercator, the projection of common web maps.
+	 */
+	grid: Uint16Array;
+}
+
+export interface Radar {
+	/** Edges of the grid in degrees. */
+	bounds: { west: number; south: number; east: number; north: number };
+	width: number;
+	height: number;
+	/** In order of time, never empty. */
+	frames: RadarFrame[];
+}
+
+export type RadarResult =
+	{ status: 'ok'; radar: Radar } | { status: 'not-covered' } | { status: 'unavailable' };
+
 export type WeatherErrorReason = 'rate-limited' | 'network' | 'service';
 
 export class WeatherError extends Error {

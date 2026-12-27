@@ -1,6 +1,6 @@
 # Architecture
 
-> **Status: in progress.** The base of the app exists: place search, favourites, current weather, forecast and alerts. The rain radar and the retro theme are not built yet. This document is completed when version 1 is finished.
+> **Status: in progress.** The base of the app exists: place search, favourites, current weather, forecast, alerts and the rain radar. The retro theme is not built yet. This document is completed when version 1 is finished.
 
 ## Overview
 
@@ -13,7 +13,8 @@ flowchart LR
     UI <--> S[(Local storage)]
   end
   A <--> OM[Open-Meteo<br>forecast, place search]
-  A <--> BS[Bright Sky<br>alerts, radar later]
+  A <--> BS[Bright Sky<br>alerts, radar]
+  UI --> OF[OpenFreeMap<br>base map of the radar]
 ```
 
 - **User interface:** only knows the app's own data model, never an API response. All visible text is German.
@@ -28,6 +29,7 @@ flowchart LR
 | `src/lib/weather/`          | Weather adapter, data model and calculations without browser objects            |
 | `src/lib/weather/fixtures/` | Recorded API responses for the tests                                            |
 | `src/lib/sky/`              | Rendered sky: WebGL renderer, two shaders and the mapping from weather to scene |
+| `src/lib/radar/`            | Map of the radar: MapLibre, map style, precipitation layer and colour scale     |
 | `src/lib/state/`            | Reactive state: places, weather, theme and access to local storage              |
 | `src/lib/format/`           | German number formats, times and descriptions                                   |
 | `src/lib/components/`       | Svelte components                                                               |
@@ -50,12 +52,29 @@ flowchart LR
 - Without WebGL 2, a gradient replaces the sky and everything else keeps working.
 - The sun position is calculated in the app, because sunrise and sunset times have no meaning during polar day and polar night.
 
+## Rain radar
+
+```mermaid
+flowchart LR
+  B[Bright Sky<br>polar stereographic] --> A[fetchRadar<br>Web Mercator]
+  A --> L[Precipitation layer<br>WebGL]
+  A --> T[Precipitation at the place<br>text and timeline]
+  O[OpenFreeMap] --> M[MapLibre] --> L
+```
+
+- The radar is offered for places in Germany. For the location of the device, whose country is unknown, the answer to the alerts decides.
+- MapLibre, the map and the radar images load when the radar is opened. MapLibre is by far the largest part of the app, about 400 kB compressed.
+- The graphics card colours the images, smooths the 1 km squares and blends between two images. The map stays sharp at every zoom level, and playing costs next to nothing.
+- The precipitation at the place forms the horizon of the map, as the temperature curve does for the sky. Map, timeline and legend share one colour scale, `src/lib/radar/scale.ts`.
+- `src/lib/radar/map.ts` is the entry point to everything that needs MapLibre. Always import it dynamically.
+
 ## Adapter rules
 
 1. It uses `fetch` only and no browser objects such as `window` or `localStorage`, so that it can later run on a server unchanged.
 2. Units, time zones and weather codes are converted here, not in the user interface.
 3. If Bright Sky fails, the forecast stays usable. The user interface then says that alerts are currently unavailable. A failure must never look like "no alerts".
-4. Tests run against recorded responses, not against the live APIs.
+4. The same goes for the radar: missing or old images must never look like dry weather.
+5. Tests run against recorded responses, not against the live APIs.
 
 ## Decisions
 
@@ -78,6 +97,13 @@ Reconsider this as soon as an API requires a secret key or a proxy, push alerts 
 - Static files are [free and unlimited](https://developers.cloudflare.com/workers/static-assets/billing-and-limitations).
 - With `worker: false`, the [Cloudflare adapter](https://svelte.dev/docs/kit/adapter-cloudflare) builds static files only. Without that option, server functions become possible in the same project.
 - Settings and steps are described in [Deployment](deployment.md).
+
+### MapLibre for the radar
+
+- Moving a map with mouse, touch and keyboard is hard to get right. MapLibre does it, needs no key and is open source.
+- It draws vector tiles, so the map has our own colours in light and dark mode.
+- A layer of our own shows the radar, because the grid is not made of finished images.
+- The base map comes from [OpenFreeMap](apis/openfreemap.md).
 
 ### Other tools
 
@@ -103,6 +129,7 @@ The new app replaces the old joke page. Its last version, including the retro th
 
 - The location is requested only after a click and is rounded before any request.
 - The IP address and rounded coordinates are sent to Open-Meteo and Bright Sky. The footer says so.
+- Opening the radar also sends the IP address to OpenFreeMap. The requested tiles reveal the visible map section. The radar says so.
 - Bright Sky is only asked for places in Germany or when the country is unknown.
 - Fonts are served by the app itself.
 - No tracking, no cookies, no accounts.

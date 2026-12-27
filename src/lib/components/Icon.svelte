@@ -6,7 +6,11 @@
 		star: 'M12 4l2.5 5.1 5.6.8-4 4 .9 5.6-5-2.6-5 2.6.9-5.6-4-4 5.6-.8z',
 		warning: 'M12 4L2.8 19.5h18.4zM12 10v4.5M12 17h.01',
 		location: 'M20 4L4 10.5l7 2.5 2.5 7z',
-		theme: 'M20 12a8 8 0 1 1-16 0 8 8 0 0 1 16 0zM12 4v16'
+		theme: 'M20 12a8 8 0 1 1-16 0 8 8 0 0 1 16 0zM12 4v16',
+		close: 'M6 6l12 12M18 6L6 18',
+		plus: 'M12 5v14M5 12h14',
+		minus: 'M5 12h14',
+		radar: 'M12 12l5.7-5.7M20 12a8 8 0 1 1-8-8M15.5 12A3.5 3.5 0 1 1 12 8.5'
 	};
 	export type IconName = keyof typeof PATHS;
 </script>
