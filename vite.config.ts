@@ -16,6 +16,8 @@ export default defineConfig({
 	],
 	test: {
 		expect: { requireAssertions: true },
+		// Merged with the coverage of the browser tests in test/coverage-report.ts.
+		coverage: { provider: 'v8', reporter: ['json'] },
 		projects: [
 			{
 				extends: './vite.config.ts',
