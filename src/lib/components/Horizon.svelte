@@ -20,6 +20,8 @@
 	const CURVE_TOP = 42;
 	const CURVE_HEIGHT = 62;
 	const KNOB_RADIUS = 9;
+	/** Invisible grip of the range input, wide enough for a finger. */
+	const GRIP_WIDTH = 44;
 	const STEPS = TIMELINE_HOURS * 4;
 
 	let width = $state(0);
@@ -86,8 +88,9 @@
 		bind:value={hours}
 		aria-label="Uhrzeit wählen"
 		aria-valuetext={valueText}
-		style:left="{padding - KNOB_RADIUS}px"
-		style:width="{width - 2 * padding + 2 * KNOB_RADIUS}px"
+		style:left="{padding - GRIP_WIDTH / 2}px"
+		style:width="{width - 2 * padding + GRIP_WIDTH}px"
+		style:--grip-width="{GRIP_WIDTH}px"
 	/>
 	{#if width > 0}
 		<svg viewBox="0 0 {width} {HEIGHT}" aria-hidden="true">
@@ -124,6 +127,8 @@
 		width: 100%;
 		height: 100%;
 		overflow: visible;
+		/* The drawing lies on top of the input and must not catch the pointer. */
+		pointer-events: none;
 	}
 
 	input {
@@ -134,6 +139,24 @@
 		opacity: 0;
 		cursor: ew-resize;
 		touch-action: pan-y;
+		appearance: none;
+	}
+
+	/* The grip covers the full height, because some browsers only react to the grip itself. */
+	input::-webkit-slider-runnable-track {
+		height: 100%;
+	}
+
+	input::-webkit-slider-thumb {
+		width: var(--grip-width);
+		height: 100%;
+		appearance: none;
+	}
+
+	input::-moz-range-thumb {
+		width: var(--grip-width);
+		height: 100%;
+		border: 0;
 	}
 
 	.ground {

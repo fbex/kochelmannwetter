@@ -46,6 +46,22 @@ test('travels through the day with the keyboard', async ({ page }) => {
 	await expect(page.getByText('Jetzt', { exact: true })).toBeVisible();
 });
 
+test('travels through the day by dragging the knob', async ({ page }) => {
+	await chooseMunich(page);
+	const slider = page.getByRole('slider', { name: 'Uhrzeit wählen' });
+	const knob = await page.locator('.knob').boundingBox();
+	const track = await slider.boundingBox();
+	if (!knob || !track) throw new Error('The slider is not visible');
+
+	const y = knob.y + knob.height / 2;
+	await page.mouse.move(knob.x + knob.width / 2, y);
+	await page.mouse.down();
+	await page.mouse.move(track.x + track.width / 2, y, { steps: 5 });
+	await page.mouse.up();
+	await expect(slider).toHaveValue('12');
+	await expect(page.getByText('Morgen, 04:45 Uhr')).toBeVisible();
+});
+
 test('keeps favourites, the place and the theme after a reload', async ({ page }) => {
 	await chooseMunich(page);
 	await page.getByRole('button', { name: 'München als Favorit' }).click();
