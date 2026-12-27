@@ -12,8 +12,6 @@ const MAX_PLACES = 12;
 
 interface SavedForecast {
 	placeId: string;
-	latitude: number;
-	longitude: number;
 	forecast: Forecast;
 }
 
@@ -27,17 +25,20 @@ const isSavedList = (value: unknown): value is SavedForecast[] =>
 			Array.isArray(entry.forecast?.daily)
 	);
 
-/** Keeps one forecast per place, so the device's location leaves no trail of positions. */
-export function saveForecast({ id, latitude, longitude }: Place, forecast: Forecast): void {
-	const others = (load(KEY, isSavedList) ?? []).filter(({ placeId }) => placeId !== id);
-	const entry: SavedForecast = { placeId: id, latitude, longitude, forecast };
-	save(KEY, [entry, ...others].slice(0, MAX_PLACES));
+/** The id is enough to find the place again, so no coordinates are stored. */
+export function saveForecast({ id }: Place, forecast: Forecast): void {
+	save(KEY, [{ placeId: id, forecast }, ...savedExcept(id)].slice(0, MAX_PLACES));
 }
 
 /** Null if there is no forecast or it is too old to say anything about the next 24 hours. */
-export function loadForecast({ id, latitude, longitude }: Place, now: number): Forecast | null {
-	const entry = load(KEY, isSavedList)?.find(
-		(saved) => saved.placeId === id && saved.latitude === latitude && saved.longitude === longitude
-	);
+export function loadForecast({ id }: Place, now: number): Forecast | null {
+	const entry = load(KEY, isSavedList)?.find(({ placeId }) => placeId === id);
 	return entry && coversTimeline(entry.forecast, now) ? entry.forecast : null;
 }
+
+export function forgetForecast(id: string): void {
+	save(KEY, savedExcept(id));
+}
+
+const savedExcept = (id: string): SavedForecast[] =>
+	(load(KEY, isSavedList) ?? []).filter(({ placeId }) => placeId !== id);

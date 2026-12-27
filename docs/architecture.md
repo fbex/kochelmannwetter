@@ -71,7 +71,7 @@ flowchart LR
 | Network is back                        | Loads immediately                                                                                                    |
 
 - The forecast is saved in the app's own data model, not as an API response in the service worker. This way its age is known, and the service worker does not need to know the weather services.
-- There is one saved forecast per place. "Mein Standort" is one place, so no trail of positions builds up.
+- Forecasts are saved under the id of their place, without coordinates. The forecast for "Mein Standort" is deleted as soon as another place or a new position is chosen.
 - When the `Forecast` type changes, raise the number in the key in `src/lib/state/forecasts.ts`. Otherwise the app would misread old data.
 - Requests to the weather services end after 10 seconds. A weak connection then counts as none.
 
@@ -137,5 +137,5 @@ The new app replaces the old joke page. Its last version, including the retro th
 - The IP address and rounded coordinates are sent to Open-Meteo and Bright Sky. The footer says so.
 - Bright Sky is only asked for places in Germany or when the country is unknown.
 - Fonts are served by the app itself.
-- Saved forecasts contain the coordinates of their place and stay on the device.
+- Saved forecasts stay on the device and contain no coordinates.
 - No tracking, no cookies, no accounts.

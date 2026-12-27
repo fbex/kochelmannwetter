@@ -80,6 +80,28 @@ test('says that alerts are still loading while it shows a saved forecast', async
 	await expect(page.getByText('Amtliche Warnungen werden abgerufen …')).toBeVisible();
 });
 
+test('keeps the forecast of the own location only while it is selected', async ({
+	page,
+	context
+}) => {
+	const savedPlaces = () =>
+		page.evaluate(() => {
+			const saved = localStorage.getItem('kochelmannwetter:forecasts-1') ?? '[]';
+			return (JSON.parse(saved) as { placeId: string }[]).map(({ placeId }) => placeId);
+		});
+
+	await context.grantPermissions(['geolocation']);
+	await context.setGeolocation({ latitude: 48.13743, longitude: 11.57549 });
+	await mockServices(page);
+	await page.goto('/');
+	await page.getByRole('button', { name: 'Ort suchen' }).first().click();
+	await page.getByRole('button', { name: 'Meinen Standort verwenden' }).click();
+	await expect.poll(savedPlaces).toEqual(['here']);
+
+	await chooseMunich(page);
+	await expect.poll(savedPlaces).toEqual(['2867714']);
+});
+
 test('can be installed', async ({ page, request }) => {
 	await page.goto('/');
 	const address = await page.locator('link[rel="manifest"]').getAttribute('href');
