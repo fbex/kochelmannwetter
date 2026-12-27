@@ -9,7 +9,7 @@ Cloudflare builds the app from GitHub. The settings are part of the Cloudflare d
 | Setting           | Value                                                 |
 | ----------------- | ----------------------------------------------------- |
 | Project name      | `kochelmannwetter`, must match `cloudflare.config.ts` |
-| Production branch | `master`                                              |
+| Production branch | `main`                                                |
 | Build command     | `npm run build`                                       |
 | Deploy command    | `npx cf deploy --prebuilt`                            |
 | Preview command   | `npx cf previews deploy --prebuilt`                   |
