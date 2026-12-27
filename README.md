@@ -25,7 +25,7 @@ npm run dev
 
 Tests use recorded responses and never call the weather services.
 
-[CI](.github/workflows/ci.yml) runs lint, type check, unit tests, build and browser tests for every pull request and on `master`. When a browser test fails, the run offers a `playwright-report` with traces for download.
+[CI](.github/workflows/ci.yml) runs lint, type check, unit tests, build and browser tests for every pull request and on `main`. When a browser test fails, the run offers a `playwright-report` with traces for download.
 
 ## Documentation
 
