@@ -41,6 +41,7 @@ export class Weather {
 			this.error = null;
 			this.alerts = null;
 			this.#placeKey = placeKey;
+			this.#loadedAt = 0;
 		}
 		// A note about old values stays until the new ones are here.
 		if (!this.forecast) this.error = null;

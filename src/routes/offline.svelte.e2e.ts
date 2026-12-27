@@ -80,6 +80,29 @@ test('says that alerts are still loading while it shows a saved forecast', async
 	await expect(page.getByText('Amtliche Warnungen werden abgerufen …')).toBeVisible();
 });
 
+test('loads a new place that failed as soon as the connection is back', async ({
+	page,
+	context
+}) => {
+	await mockServices(page);
+	await page.goto('/');
+	await chooseMunich(page);
+	await expect(page.getByRole('button', { name: /^Sturmböen/ })).toBeVisible();
+
+	// Only the forecast fails, so that the search still offers another place.
+	await page.route('https://api.open-meteo.com/**', (route) => route.abort());
+	await page.getByRole('button', { name: 'Ort suchen' }).click();
+	await page.getByLabel('Ort oder Postleitzahl').fill('München');
+	await page.getByRole('dialog').getByRole('listitem').nth(1).getByRole('button').click();
+	await expect(page.getByRole('alert')).toContainText('Keine Verbindung zum Wetterdienst');
+
+	await page.unroute('https://api.open-meteo.com/**');
+	await mockServices(page);
+	await context.setOffline(true);
+	await context.setOffline(false);
+	await expect(page.getByText('Gefühlt 2°, Wind 7 km/h')).toBeVisible();
+});
+
 test('keeps the forecast of the own location only while it is selected', async ({
 	page,
 	context
