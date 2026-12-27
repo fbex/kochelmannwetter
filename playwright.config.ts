@@ -16,6 +16,9 @@ export default defineConfig({
 		locale: 'de-DE',
 		timezoneId: 'Europe/Berlin',
 		trace: 'on-first-retry',
+		// The moving sky keeps a machine without a graphics card so busy that tests time out.
+		// With reduced motion the app draws it once and then only when something changes.
+		contextOptions: { reducedMotion: 'reduce' },
 		// Set this where a browser is already installed. Playwright uses its own by default.
 		launchOptions: { executablePath: process.env.CHROMIUM_PATH }
 	},

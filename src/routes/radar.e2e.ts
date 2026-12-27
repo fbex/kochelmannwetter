@@ -88,6 +88,7 @@ test('travels through the images by dragging the knob', async ({ page }) => {
 });
 
 test('plays the images and stops at one of them', async ({ page }) => {
+	await page.emulateMedia({ reducedMotion: 'no-preference' });
 	await open(page);
 	await page.getByRole('button', { name: 'Regenradar' }).click();
 	const before = await sliderOf(page).inputValue();
@@ -131,4 +132,12 @@ test('offers no radar outside of Germany', async ({ page }) => {
 	await open(page, { ...CELLE, name: 'Wien', countryCode: 'AT' });
 	await expect(page.getByRole('paragraph').filter({ hasText: /^Jetzt$/ })).toBeVisible();
 	await expect(page.getByRole('button', { name: 'Regenradar' })).toBeHidden();
+});
+
+test('plays to the last image with reduced motion', async ({ page }) => {
+	await open(page);
+	await page.getByRole('button', { name: 'Regenradar' }).click();
+	const label = dialogOf(page).locator('.label-text');
+	await page.getByRole('button', { name: 'Abspielen' }).click();
+	await expect(label).toHaveText('01:05', { timeout: 15_000 });
 });
