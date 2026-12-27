@@ -10,6 +10,7 @@
 	import SearchDialog from '#lib/components/SearchDialog.svelte';
 	import Sky from '#lib/components/Sky.svelte';
 	import {
+		describeAge,
 		describeAlertPeriod,
 		describeOutlook,
 		ERROR_MESSAGES,
@@ -49,7 +50,11 @@
 
 	const place = $derived(places.selected);
 	const forecast = $derived(weather.forecast);
-	const alerts = $derived(weather.alerts?.status === 'ok' ? weather.alerts.alerts : []);
+	const alerts = $derived(
+		(weather.alerts?.status === 'ok' ? weather.alerts.alerts : []).filter(
+			({ expires }) => expires === null || expires > now
+		)
+	);
 
 	/** Everything the page says about the chosen moment. */
 	const moment = $derived.by(() => {
@@ -75,6 +80,13 @@
 		};
 	});
 
+	/** Follows the chosen moment whenever the forecast is not confirmed by the weather service. */
+	const age = $derived(
+		forecast && (weather.saved || weather.error)
+			? `, ${describeAge(forecast.current.time, now, forecast.utcOffsetSeconds)}`
+			: ''
+	);
+
 	const today = $derived(forecast ? localDate(now, forecast.utcOffsetSeconds) : '');
 
 	onMount(() => {
@@ -91,9 +103,11 @@
 		};
 		const timer = setInterval(update, MINUTE);
 		document.addEventListener('visibilitychange', update);
+		window.addEventListener('online', update);
 		return () => {
 			clearInterval(timer);
 			document.removeEventListener('visibilitychange', update);
+			window.removeEventListener('online', update);
 			weather.cancel();
 		};
 	});
@@ -153,7 +167,7 @@
 			<div class="now">
 				{#if moment && forecast && place}
 					<h1 class="visually-hidden">Wetter in {place.name}</h1>
-					<p class="when">{moment.label}</p>
+					<p class="when">{moment.label}<span class="age">{age}</span></p>
 					<p class="temperature">{formatDegrees(moment.sample.temperature)}</p>
 					<p class="outlook">{moment.outlook}</p>
 					<p class="details">
@@ -171,11 +185,14 @@
 						</button>
 					{:else if weather.alerts?.status === 'unavailable'}
 						<p class="details">Amtliche Warnungen sind gerade nicht abrufbar.</p>
+					{:else if weather.saved && !weather.alerts}
+						<p class="details">Amtliche Warnungen werden abgerufen …</p>
 					{/if}
 					{#if weather.error}
 						<p class="details" role="status">
-							Stand {formatTime(forecast.current.time, forecast.utcOffsetSeconds)} Uhr. Die Aktualisierung
-							hat nicht geklappt.
+							{weather.error === 'network'
+								? 'Keine Verbindung. Du siehst die letzte Vorhersage.'
+								: 'Die Aktualisierung hat nicht geklappt. Du siehst die letzte Vorhersage.'}
 						</p>
 					{/if}
 				{:else if weather.error && place}
@@ -208,7 +225,7 @@
 
 	{#if forecast && place}
 		<div class="page-width overview">
-			<DayList days={forecast.daily} {today} />
+			<DayList days={forecast.daily.filter(({ date }) => date >= today)} {today} />
 			<Facts {forecast} {place} {today} {now} />
 		</div>
 	{/if}
@@ -266,6 +283,10 @@
 		margin: 0;
 		font-size: 17px;
 		font-weight: 600;
+	}
+
+	.age {
+		font-weight: 400;
 	}
 
 	.temperature {

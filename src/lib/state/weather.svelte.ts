@@ -7,6 +7,8 @@ import {
 	type Place,
 	type WeatherErrorReason
 } from '../weather/index.ts';
+import { coversTimeline } from '../weather/timeline.ts';
+import { loadForecast, saveForecast } from './forecasts.ts';
 
 /** Open-Meteo updates its current values every 15 minutes. */
 const MAX_AGE = 15 * 60_000;
@@ -14,6 +16,8 @@ const MAX_AGE = 15 * 60_000;
 /** Loads the weather for one place at a time. A new request cancels the previous one. */
 export class Weather {
 	forecast = $state.raw<Forecast | null>(null);
+	/** True while the forecast comes from an earlier visit and is not confirmed yet. */
+	saved = $state(false);
 	/** Null while loading. */
 	alerts = $state.raw<AlertResult | null>(null);
 	error = $state<WeatherErrorReason | null>(null);
@@ -32,11 +36,14 @@ export class Weather {
 		// Keep showing the old values during a refresh, but never those of another place.
 		const placeKey = `${place.id}:${place.latitude}:${place.longitude}`;
 		if (this.#placeKey !== placeKey) {
-			this.forecast = null;
+			this.forecast = loadForecast(place, Date.now());
+			this.saved = this.forecast !== null;
+			this.error = null;
 			this.alerts = null;
 			this.#placeKey = placeKey;
 		}
-		this.error = null;
+		// A note about old values stays until the new ones are here.
+		if (!this.forecast) this.error = null;
 		this.loading = true;
 
 		void fetchAlerts(place, { signal }).then(
@@ -50,10 +57,14 @@ export class Weather {
 			const forecast = await fetchForecast(place, { signal });
 			if (signal.aborted) return;
 			this.forecast = forecast;
+			this.saved = false;
+			this.error = null;
+			saveForecast(place, forecast);
 			this.#loadedAt = Date.now();
 		} catch (error) {
 			if (signal.aborted) return;
 			this.error = error instanceof WeatherError ? error.reason : 'service';
+			if (this.forecast && !coversTimeline(this.forecast, Date.now())) this.forecast = null;
 		} finally {
 			if (this.#controller === controller) this.loading = false;
 		}

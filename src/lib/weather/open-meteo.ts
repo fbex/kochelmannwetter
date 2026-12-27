@@ -34,8 +34,8 @@ const DAILY = [
 	'uv_index_max'
 ];
 
-/** 24 hours to travel through, plus some reserve while the page stays open. */
-const FORECAST_HOURS = 30;
+/** 24 hours to travel through, plus two days in which a saved forecast works offline. */
+const FORECAST_HOURS = 72;
 
 interface ForecastResponse {
 	utc_offset_seconds: number;

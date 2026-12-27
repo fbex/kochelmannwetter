@@ -16,6 +16,8 @@ export default defineConfig({
 		locale: 'de-DE',
 		timezoneId: 'Europe/Berlin',
 		trace: 'on-first-retry',
+		// Only the offline tests need it. Elsewhere every page load would fill its cache.
+		serviceWorkers: 'block',
 		// Set this where a browser is already installed. Playwright uses its own by default.
 		launchOptions: { executablePath: process.env.CHROMIUM_PATH }
 	},

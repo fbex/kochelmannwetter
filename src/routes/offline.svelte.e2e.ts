@@ -1,0 +1,179 @@
+import { readFile } from 'node:fs/promises';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { extname, join } from 'node:path';
+import { expect, test, type BrowserContext, type Page } from '@playwright/test';
+import { chooseMunich, mockServices } from './e2e-helpers.ts';
+
+test.use({ serviceWorkers: 'allow' });
+
+/** Resolves as soon as the app is stored on the device. */
+const appIsStored = (page: Page) =>
+	page.evaluate(async () => {
+		await navigator.serviceWorker.ready;
+	});
+
+const loseConnection = async (page: Page, context: BrowserContext) => {
+	await context.setOffline(true);
+	await page.route(/open-meteo\.com|brightsky\.dev/, (route) =>
+		route.abort('internetdisconnected')
+	);
+};
+
+test.describe('without a network', () => {
+	test.beforeEach(async ({ page, context }) => {
+		await mockServices(page);
+		await page.goto('/');
+		await chooseMunich(page);
+		await expect(page.getByRole('button', { name: /^Sturmböen/ })).toBeVisible();
+		await appIsStored(page);
+		await loseConnection(page, context);
+	});
+
+	test('starts with the last forecast and names its time', async ({ page }) => {
+		await page.clock.setFixedTime('2026-12-27T18:30:00Z');
+		await page.reload();
+
+		await expect(page.getByText('Jetzt, Stand 16:45 Uhr')).toBeVisible();
+		await expect(
+			page.getByText('Keine Verbindung. Du siehst die letzte Vorhersage.')
+		).toBeVisible();
+		await expect(page.getByRole('heading', { name: 'Wind, Stand 16:45 Uhr' })).toBeVisible();
+		await expect(page.getByRole('listitem')).toHaveCount(10);
+	});
+
+	test('never shows old alerts, but says that they are missing', async ({ page }) => {
+		await page.reload();
+		await expect(page.getByText('Amtliche Warnungen sind gerade nicht abrufbar.')).toBeVisible();
+		await expect(page.getByRole('button', { name: /Sturmböen/ })).toBeHidden();
+	});
+
+	test('does not show a forecast that is too old', async ({ page }) => {
+		await page.clock.setFixedTime('2026-12-29T15:50:00Z');
+		await page.reload();
+		await expect(page.getByRole('heading', { name: 'Kein Wetter für München' })).toBeVisible();
+		await expect(page.getByRole('alert')).toContainText('Keine Verbindung zum Wetterdienst');
+	});
+
+	test('updates as soon as the connection is back', async ({ page, context }) => {
+		await page.reload();
+		await expect(page.getByText('Keine Verbindung.')).toBeVisible();
+
+		await page.unroute(/open-meteo\.com|brightsky\.dev/);
+		await context.setOffline(false);
+		await expect(page.getByText('Keine Verbindung.')).toBeHidden();
+		await expect(page.getByText('Jetzt, Stand')).toBeHidden();
+		await expect(page.getByRole('button', { name: /^Sturmböen/ })).toBeVisible();
+	});
+});
+
+test('says that alerts are still loading while it shows a saved forecast', async ({ page }) => {
+	await mockServices(page);
+	await page.goto('/');
+	await chooseMunich(page);
+	await expect(page.getByRole('button', { name: /^Sturmböen/ })).toBeVisible();
+
+	// These services never answer.
+	await page.route(/open-meteo\.com|brightsky\.dev/, () => {});
+	await page.reload();
+	await expect(page.getByText('Jetzt, Stand 16:45 Uhr')).toBeVisible();
+	await expect(page.getByText('Amtliche Warnungen werden abgerufen …')).toBeVisible();
+});
+
+test('can be installed', async ({ page, request }) => {
+	await page.goto('/');
+	const address = await page.locator('link[rel="manifest"]').getAttribute('href');
+	const manifest = (await (await request.get(address ?? '')).json()) as {
+		display: string;
+		icons: { src: string }[];
+	};
+	expect(manifest.display).toBe('standalone');
+	for (const { src } of manifest.icons) {
+		expect((await request.get(src)).headers()['content-type']).toBe('image/png');
+	}
+});
+
+test.describe('after a deployment', () => {
+	const ASSETS = '.cloudflare/output/v1/workers/default/assets';
+	const TYPES: Record<string, string> = {
+		'.css': 'text/css',
+		'.html': 'text/html',
+		'.js': 'text/javascript',
+		'.json': 'application/json'
+	};
+
+	/** Serves the build like the host does. A new release changes the version and the title. */
+	async function startHost() {
+		const { version } = JSON.parse(await readFile(join(ASSETS, '_app/version.json'), 'utf8')) as {
+			version: string;
+		};
+		let release = 1;
+		const server = createServer((request, response) => {
+			const { pathname } = new URL(request.url ?? '/', 'http://localhost');
+			const path = pathname === '/' ? '/index.html' : pathname;
+			readFile(join(ASSETS, path)).then(
+				(content) => {
+					const type = TYPES[extname(path)];
+					response.setHeader('content-type', type ?? 'application/octet-stream');
+					response.end(
+						type
+							? content
+									.toString()
+									.replaceAll(version, `release-${release}`)
+									.replace('<html', `<html data-release="${release}"`)
+							: content
+					);
+				},
+				() => response.writeHead(404).end()
+			);
+		});
+		await new Promise<void>((resolve) => server.listen(0, resolve));
+		return {
+			url: `http://localhost:${(server.address() as AddressInfo).port}/`,
+			deploy: () => (release += 1),
+			stop: () => {
+				server.closeAllConnections();
+				server.close();
+			}
+		};
+	}
+
+	const release = (page: Page) => page.locator('html').getAttribute('data-release');
+
+	test('the next visit shows the new version, also offline', async ({ page }) => {
+		const host = await startHost();
+		await page.goto(host.url);
+		await appIsStored(page);
+		host.deploy();
+
+		await page.reload();
+		expect(await release(page)).toBe('2');
+
+		await expect.poll(() => page.evaluate(() => caches.keys())).toEqual(['app-release-2']);
+		host.stop();
+		await page.reload();
+		expect(await release(page)).toBe('2');
+		await expect(page.getByRole('heading', { name: 'Welches Wetter' })).toBeVisible();
+	});
+
+	test('an open app updates itself in the background', async ({ page }) => {
+		const host = await startHost();
+		await page.goto(host.url);
+		await expect(page.getByRole('heading', { name: 'Welches Wetter' })).toBeVisible();
+		host.deploy();
+
+		const checked = page.waitForResponse('**/_app/version.json');
+		await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+		await (await checked).finished();
+		expect(await release(page)).toBe('1');
+
+		const reloaded = page.waitForEvent('load');
+		await page.evaluate(() => {
+			Object.defineProperty(document, 'hidden', { value: true });
+			document.dispatchEvent(new Event('visibilitychange'));
+		});
+		await reloaded;
+		expect(await release(page)).toBe('2');
+		host.stop();
+	});
+});

@@ -20,6 +20,10 @@ Cloudflare builds the app from GitHub. A push to `main` updates the live app, an
 
 To set it up again, open **Workers & Pages** in the [Cloudflare dashboard](https://dash.cloudflare.com/), select **Create application** and **GitHub**, choose this repository and enter the values above ([Cloudflare documentation](https://developers.cloudflare.com/workers/ci-cd/builds/)).
 
+## Updates on devices
+
+Devices keep a copy of the app for offline use. [Architecture](architecture.md#how-a-new-version-arrives) explains how they get a new version. Never change the address of `service-worker.js` and never let it be cached for long: devices look for updates there.
+
 ## Manual deployment
 
 `npm run deploy` builds and uploads the app from your computer and asks you to sign in to Cloudflare. Add `-- --dry-run` to check everything without uploading.

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { describeAge } from '#lib/format/describe.ts';
 	import {
 		formatDuration,
 		formatNumber,
@@ -10,6 +11,8 @@
 	import { daylightKind } from '#lib/weather/sun.ts';
 	import type { Forecast, Place } from '#lib/weather/types.ts';
 
+	const HOUR = 3_600_000;
+
 	let {
 		forecast,
 		place,
@@ -20,6 +23,12 @@
 	const current = $derived(forecast.current);
 	const day = $derived(forecast.daily.find(({ date }) => date === today) ?? forecast.daily[0]);
 	const daylight = $derived(daylightKind(now, place.latitude));
+	/** Wind and humidity are measured, not forecast, so old values name their time. */
+	const age = $derived(
+		now - current.time > HOUR
+			? `, ${describeAge(current.time, now, forecast.utcOffsetSeconds)}`
+			: ''
+	);
 	const time = $derived((instant: number) => formatTime(instant, forecast.utcOffsetSeconds));
 
 	/** Position of the sun on its arc, null while it is below the horizon. */
@@ -58,7 +67,7 @@
 	</div>
 	<div class="fact">
 		<div>
-			<h3>Wind</h3>
+			<h3>Wind{age}</h3>
 			<p>
 				{formatNumber(current.windSpeed)} km/h aus {formatWindDirection(current.windDirection)}
 			</p>
@@ -75,7 +84,7 @@
 	</div>
 	<div class="fact">
 		<div>
-			<h3>Luftfeuchte</h3>
+			<h3>Luftfeuchte{age}</h3>
 			<p>{formatPercent(current.humidity)}</p>
 		</div>
 		{#if day.uvIndex !== null}

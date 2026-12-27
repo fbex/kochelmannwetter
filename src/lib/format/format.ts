@@ -33,9 +33,10 @@ export const localDate = (time: number, utcOffsetSeconds: number): string =>
 
 const weekday = new Intl.DateTimeFormat('de-DE', { weekday: 'long', timeZone: 'UTC' });
 
-/** "Heute", "Morgen" or the weekday. */
+/** "Gestern", "Heute", "Morgen" or the weekday. */
 export function formatDay(date: string, today: string): string {
 	const days = (Date.parse(date) - Date.parse(today)) / 86_400_000;
+	if (days === -1) return 'Gestern';
 	if (days === 0) return 'Heute';
 	if (days === 1) return 'Morgen';
 	return weekday.format(new Date(date));

@@ -1,26 +1,5 @@
-import { expect, test, type Page } from '@playwright/test';
-import alerts from '../lib/weather/fixtures/alerts-munich.json' with { type: 'json' };
-import forecast from '../lib/weather/fixtures/forecast-munich.json' with { type: 'json' };
-import places from '../lib/weather/fixtures/places-muenchen.json' with { type: 'json' };
-
-/** Answers all weather services with recorded responses. Nothing leaves the test. */
-async function mockServices(page: Page) {
-	await page.clock.setFixedTime('2026-12-27T15:50:00Z');
-	await page.route('https://geocoding-api.open-meteo.com/**', (route) =>
-		route.fulfill({ json: places })
-	);
-	await page.route('https://api.open-meteo.com/**', (route) => route.fulfill({ json: forecast }));
-	await page.route('https://api.brightsky.dev/**', (route) => route.fulfill({ json: alerts }));
-}
-
-async function chooseMunich(page: Page) {
-	await page.getByRole('button', { name: 'Ort suchen' }).first().click();
-	await page.getByLabel('Ort oder Postleitzahl').fill('München');
-	await page
-		.getByRole('button', { name: /München.*Bayern/ })
-		.first()
-		.click();
-}
+import { expect, test } from '@playwright/test';
+import { chooseMunich, mockServices } from './e2e-helpers.ts';
 
 test.beforeEach(async ({ page }) => {
 	await mockServices(page);
