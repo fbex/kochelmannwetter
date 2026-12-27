@@ -92,3 +92,10 @@ test('uses the location of the device', async ({ page, context }) => {
 	expect(new URL((await request).url()).searchParams.get('latitude')).toBe('48.14');
 	await expect(page.getByRole('button', { name: 'Mein Standort' })).toBeVisible();
 });
+
+test('moves the sky unless the system or the user reduces motion', async ({ page }) => {
+	await expect(page.getByRole('button', { name: 'Bewegung starten' })).toBeVisible();
+	await page.emulateMedia({ reducedMotion: 'no-preference' });
+	await page.getByRole('button', { name: 'Bewegung anhalten' }).click();
+	await expect(page.getByRole('button', { name: 'Bewegung starten' })).toBeVisible();
+});

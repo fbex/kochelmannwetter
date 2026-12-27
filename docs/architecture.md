@@ -127,6 +127,10 @@ Reconsider this as soon as an API requires a secret key or a proxy, push alerts 
 - Vitest requires 90 % line coverage for the weather adapter, the formats and the mapping from weather to sky. This code needs no browser and is cheap to test.
 - Components, state and the renderer have no minimum. The browser tests cover them by what a user can do. Merging both kinds of coverage would need code of our own and says little about the quality of the tests.
 
+### Browser tests with reduced motion
+
+CI has no graphics card, so the moving sky took up the whole processor and tests ran into their time limit. They now run with reduced motion, which draws the sky only when something changes. One test covers the moving sky.
+
 ### Old page
 
 The new app replaces the old joke page. Its last version, including the retro theme, is commit [`39bbb5b`](https://github.com/fbex/kochelmannwetter/tree/39bbb5b) and serves as the template for the later retro theme.
