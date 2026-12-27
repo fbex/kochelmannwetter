@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '../../test/browser.ts';
+import { expect, test, type Page } from '@playwright/test';
 import alerts from '../lib/weather/fixtures/alerts-munich.json' with { type: 'json' };
 import forecast from '../lib/weather/fixtures/forecast-munich.json' with { type: 'json' };
 import places from '../lib/weather/fixtures/places-muenchen.json' with { type: 'json' };

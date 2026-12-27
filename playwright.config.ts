@@ -1,10 +1,10 @@
 import { defineConfig } from '@playwright/test';
 
 const ci = !!process.env.CI;
-const build = process.env.COVERAGE ? 'npm run build -- --sourcemap' : 'npm run build';
 
 export default defineConfig({
-	webServer: { command: `${build} && npm run preview`, port: 4173 },
+	// CI builds in a step of its own, so that a broken build is easy to tell from a failing test.
+	webServer: { command: ci ? 'npm run preview' : 'npm run build && npm run preview', port: 4173 },
 	fullyParallel: true,
 	// A forgotten test.only would otherwise skip all other tests.
 	forbidOnly: ci,

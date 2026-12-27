@@ -16,8 +16,13 @@ export default defineConfig({
 	],
 	test: {
 		expect: { requireAssertions: true },
-		// Merged with the coverage of the browser tests in test/coverage-report.ts.
-		coverage: { provider: 'v8', reporter: ['json'] },
+		coverage: {
+			// Only logic that runs without a browser. The browser tests cover the rest.
+			include: ['src/lib/{format,weather}/**/*.ts', 'src/lib/sky/scene.ts'],
+			exclude: ['**/*.spec.ts'],
+			reporter: ['text', 'html'],
+			thresholds: { lines: 90 }
+		},
 		projects: [
 			{
 				extends: './vite.config.ts',

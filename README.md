@@ -20,12 +20,12 @@ npm run dev
 | `npm run check`                    | Type check                                                       |
 | `npm run lint`, `npm run format`   | Check and fix code style                                         |
 | `npm run test:unit`                | Unit tests                                                       |
-| `npm run test:coverage`            | All tests, fails below 90 % line coverage                        |
+| `npm run test:coverage`            | Unit tests with coverage of the logic, at least 90 % of lines    |
 | `npm run test:e2e`                 | Browser tests. Run `npx playwright install chromium` once before |
 
 Tests use recorded responses and never call the weather services.
 
-[CI](.github/workflows/ci.yml) runs lint, type check, unit tests, build and browser tests for every pull request and on `master`. At least 90 % of the lines have to be covered by unit and browser tests together. When a browser test fails, the run offers a `playwright-report` with traces for download.
+[CI](.github/workflows/ci.yml) runs lint, type check, unit tests, build and browser tests for every pull request and on `master`. When a browser test fails, the run offers a `playwright-report` with traces for download.
 
 ## Documentation
 

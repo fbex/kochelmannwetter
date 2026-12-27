@@ -31,7 +31,6 @@ flowchart LR
 | `src/lib/state/`            | Reactive state: places, weather, theme and access to local storage              |
 | `src/lib/format/`           | German number formats, times and descriptions                                   |
 | `src/lib/components/`       | Svelte components                                                               |
-| `test/`                     | Coverage of the browser tests and the merged report                             |
 
 `src/lib/weather/index.ts` is the entry point of the adapter. To replace a weather service, write a new adapter and export it there under the same name.
 
@@ -86,16 +85,14 @@ Reconsider this as soon as an API requires a secret key or a proxy, push alerts 
 | Language      | TypeScript                                         |
 | Unit tests    | Vitest                                             |
 | Browser tests | Playwright                                         |
-| Coverage      | Vitest and Playwright, merged with Istanbul        |
 | CI            | GitHub Actions                                     |
 | Styling       | CSS custom properties, one set of values per theme |
 | Charts        | Own SVG, no library                                |
 
-### Coverage from unit and browser tests together
+### Coverage only for the logic
 
-- Most of the app only runs in a browser. Unit tests alone reach about a quarter of the lines, both kinds together about 95 %.
-- Browser tests record what the built app runs, and source maps lead back to the source. `test/coverage-report.ts` merges both and enforces the minimum. Shaders are not measured.
-- GitHub has a coverage rule of its own, but it is [not available for personal repositories](https://docs.github.com/en/code-security/how-tos/maintain-quality-code/enable-code-quality).
+- Vitest requires 90 % line coverage for the weather adapter, the formats and the mapping from weather to sky. This code needs no browser and is cheap to test.
+- Components, state and the renderer have no minimum. The browser tests cover them by what a user can do. Merging both kinds of coverage would need code of our own and says little about the quality of the tests.
 
 ### Old page
 
