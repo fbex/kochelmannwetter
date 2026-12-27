@@ -1,0 +1,7 @@
+/**
+ * Entry point of the weather adapter. To replace a weather service, write a
+ * new adapter and export it here under the same name.
+ */
+export { fetchAlerts } from './bright-sky.ts';
+export { fetchForecast, searchPlaces } from './open-meteo.ts';
+export * from './types.ts';

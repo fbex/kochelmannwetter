@@ -1,0 +1,78 @@
+import { isSnow, isWet } from './conditions.ts';
+import type { Condition, Forecast, HourlyWeather } from './types.ts';
+
+const HOUR = 3_600_000;
+const QUARTER = HOUR / 4;
+
+/** Hours the user can travel into the future. */
+export const TIMELINE_HOURS = 24;
+
+export interface Sample {
+	time: number;
+	temperature: number;
+	feelsLike: number;
+	condition: Condition;
+	clouds: number;
+	precipitation: number;
+	windSpeed: number;
+}
+
+/** Weather at any moment, interpolated between the hourly values. */
+export function sampleAt(forecast: Forecast, time: number): Sample {
+	const { hourly, current } = forecast;
+	const position = Math.min(Math.max((time - hourly[0].time) / HOUR, 0), hourly.length - 1);
+	const index = Math.min(Math.floor(position), hourly.length - 2);
+	const [from, to] = [hourly[index], hourly[index + 1]];
+	const weight = position - index;
+	const between = (key: 'temperature' | 'feelsLike' | 'clouds' | 'windSpeed') =>
+		from[key] + (to[key] - from[key]) * weight;
+
+	const sample: Sample = {
+		time,
+		temperature: between('temperature'),
+		feelsLike: between('feelsLike'),
+		clouds: between('clouds'),
+		windSpeed: between('windSpeed'),
+		condition: (weight < 0.5 ? from : to).condition,
+		precipitation: precipitationAt(forecast, time)
+	};
+
+	// The current values are more precise than the interpolated hourly ones.
+	if (Math.abs(time - current.time) < QUARTER) {
+		sample.temperature = current.temperature;
+		sample.feelsLike = current.feelsLike;
+		sample.clouds = current.clouds;
+		sample.windSpeed = current.windSpeed;
+		sample.condition = current.condition;
+	}
+	// The 15-minute steps can show a shower that the hourly condition misses.
+	if (sample.precipitation >= 0.4 && !isWet(sample.condition)) {
+		sample.condition = sample.temperature < 0.5 ? 'light-snow' : 'light-rain';
+	}
+	return sample;
+}
+
+/** Each precipitation value covers the step that ends at its time. */
+function precipitationAt({ nextHours, hourly }: Forecast, time: number): number {
+	const covering = (steps: { time: number; precipitation: number }[], length: number) =>
+		steps.find((step) => time <= step.time && time > step.time - length)?.precipitation;
+	return covering(nextHours, QUARTER) ?? covering(hourly, HOUR) ?? 0;
+}
+
+export interface NextChange {
+	kind: 'dry' | 'rain' | 'snow';
+	time: number;
+}
+
+/** The next moment at which precipitation starts or stops, if it is near enough to matter. */
+export function nextChange(forecast: Forecast, from: number, maxHours = 9): NextChange | null {
+	const wetNow = isWet(sampleAt(forecast, from).condition);
+	const last = Math.min(from + maxHours * HOUR, (forecast.hourly.at(-1) as HourlyWeather).time);
+	for (let time = from + QUARTER; time <= last; time += QUARTER) {
+		const { condition } = sampleAt(forecast, time);
+		if (isWet(condition) !== wetNow) {
+			return { kind: wetNow ? 'dry' : isSnow(condition) ? 'snow' : 'rain', time };
+		}
+	}
+	return null;
+}

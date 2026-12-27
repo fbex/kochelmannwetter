@@ -1,0 +1,115 @@
+import { expect, test, type Page } from '@playwright/test';
+import alerts from '../lib/weather/fixtures/alerts-munich.json' with { type: 'json' };
+import forecast from '../lib/weather/fixtures/forecast-munich.json' with { type: 'json' };
+import places from '../lib/weather/fixtures/places-muenchen.json' with { type: 'json' };
+
+/** Answers all weather services with recorded responses. Nothing leaves the test. */
+async function mockServices(page: Page) {
+	await page.clock.setFixedTime('2026-12-27T15:50:00Z');
+	await page.route('https://geocoding-api.open-meteo.com/**', (route) =>
+		route.fulfill({ json: places })
+	);
+	await page.route('https://api.open-meteo.com/**', (route) => route.fulfill({ json: forecast }));
+	await page.route('https://api.brightsky.dev/**', (route) => route.fulfill({ json: alerts }));
+}
+
+async function chooseMunich(page: Page) {
+	await page.getByRole('button', { name: 'Ort suchen' }).first().click();
+	await page.getByLabel('Ort oder Postleitzahl').fill('München');
+	await page
+		.getByRole('button', { name: /München.*Bayern/ })
+		.first()
+		.click();
+}
+
+test.beforeEach(async ({ page }) => {
+	await mockServices(page);
+	await page.goto('/');
+});
+
+test('finds a place and shows its weather', async ({ page }) => {
+	await expect(page.getByRole('heading', { name: 'Welches Wetter' })).toBeVisible();
+	await chooseMunich(page);
+
+	await expect(page.getByText('Leichter Regen, gegen 20 Uhr trocken.')).toBeVisible();
+	await expect(page.getByText('Gefühlt 2°, Wind 7 km/h')).toBeVisible();
+	await expect(page.getByRole('listitem')).toHaveCount(10);
+	await expect(page).toHaveTitle('München · Kochelmannwetter');
+});
+
+test('travels through the day with the keyboard', async ({ page }) => {
+	await chooseMunich(page);
+	const slider = page.getByRole('slider', { name: 'Uhrzeit wählen' });
+	await slider.press('End');
+	await expect(page.getByText('Morgen, 16:45 Uhr')).toBeVisible();
+	await slider.press('Home');
+	await expect(page.getByRole('paragraph').filter({ hasText: /^Jetzt$/ })).toBeVisible();
+});
+
+test('travels through the day by dragging the knob', async ({ page }) => {
+	await chooseMunich(page);
+	const slider = page.getByRole('slider', { name: 'Uhrzeit wählen' });
+	const knob = await page.locator('.knob').boundingBox();
+	const track = await slider.boundingBox();
+	if (!knob || !track) throw new Error('The slider is not visible');
+
+	const y = knob.y + knob.height / 2;
+	await page.mouse.move(knob.x + knob.width / 2, y);
+	await page.mouse.down();
+	await page.mouse.move(track.x + track.width / 2, y, { steps: 5 });
+	await page.mouse.up();
+	await expect(slider).toHaveValue('12');
+	await expect(page.getByText('Morgen, 04:45 Uhr')).toBeVisible();
+	await expect(page.locator('.label-text')).toHaveText('04:45');
+});
+
+test('keeps favourites, the place and the theme after a reload', async ({ page }) => {
+	await chooseMunich(page);
+	await page.getByRole('button', { name: 'München als Favorit' }).click();
+	await page.getByRole('button', { name: 'Dunkles Design' }).click();
+	await page.reload();
+
+	await expect(page.getByRole('button', { name: 'München als Favorit' })).toHaveAttribute(
+		'aria-pressed',
+		'true'
+	);
+	await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+	await expect(page.getByRole('paragraph').filter({ hasText: /^Jetzt$/ })).toBeVisible();
+});
+
+test('shows official alerts with their details', async ({ page }) => {
+	await chooseMunich(page);
+	await page.getByRole('button', { name: 'Sturmböen ab morgen, 03:00 Uhr' }).click();
+	const dialog = page.getByRole('dialog', { name: 'Amtliche Warnungen' });
+	await expect(dialog).toContainText('Gilt ab morgen, 03:00 Uhr bis morgen, 18:00 Uhr');
+	await page.keyboard.press('Escape');
+	await expect(dialog).toBeHidden();
+});
+
+test('says so when alerts are unavailable', async ({ page }) => {
+	await page.route('https://api.brightsky.dev/**', (route) => route.fulfill({ status: 500 }));
+	await chooseMunich(page);
+	await expect(page.getByText('Amtliche Warnungen sind gerade nicht abrufbar.')).toBeVisible();
+	await expect(page.getByText('Leichter Regen, gegen 20 Uhr trocken.')).toBeVisible();
+});
+
+test('offers another try when the forecast fails', async ({ page }) => {
+	await page.route('https://api.open-meteo.com/**', (route) => route.fulfill({ status: 429 }));
+	await chooseMunich(page);
+	await expect(page.getByRole('alert')).toContainText('nimmt gerade keine weiteren Anfragen an');
+
+	await page.unroute('https://api.open-meteo.com/**');
+	await mockServices(page);
+	await page.getByRole('button', { name: 'Noch einmal versuchen' }).click();
+	await expect(page.getByRole('paragraph').filter({ hasText: /^Jetzt$/ })).toBeVisible();
+});
+
+test('uses the location of the device', async ({ page, context }) => {
+	await context.grantPermissions(['geolocation']);
+	await context.setGeolocation({ latitude: 48.13743, longitude: 11.57549 });
+	const request = page.waitForRequest('https://api.open-meteo.com/**');
+	await page.getByRole('button', { name: 'Ort suchen' }).first().click();
+	await page.getByRole('button', { name: 'Meinen Standort verwenden' }).click();
+	expect(new URL((await request).url()).searchParams.get('latitude')).toBe('48.14');
+	await expect(page.getByRole('button', { name: 'Mein Standort' })).toBeVisible();
+});
