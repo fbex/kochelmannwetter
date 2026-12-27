@@ -77,6 +77,7 @@ Reconsider this as soon as an API requires a secret key or a proxy, push alerts 
 
 - Static files are [free and unlimited](https://developers.cloudflare.com/workers/static-assets/billing-and-limitations).
 - With `worker: false`, the [Cloudflare adapter](https://svelte.dev/docs/kit/adapter-cloudflare) builds static files only. Without that option, server functions become possible in the same project.
+- Settings and steps are described in [Deployment](deployment.md).
 
 ### Other tools
 
