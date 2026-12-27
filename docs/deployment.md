@@ -20,6 +20,24 @@ Cloudflare builds the app from GitHub. A push to `main` updates the live app, an
 
 To set it up again, open **Workers & Pages** in the [Cloudflare dashboard](https://dash.cloudflare.com/), select **Create application** and **GitHub**, choose this repository and enter the values above ([Cloudflare documentation](https://developers.cloudflare.com/workers/ci-cd/builds/)).
 
+## Operator details
+
+The Impressum and the privacy policy show who runs the app. These values are personal and must never be written into the repository. The build reads them from variables:
+
+| Variable       | Value                   | Required |
+| -------------- | ----------------------- | -------- |
+| `LEGAL_NAME`   | First and last name     | yes      |
+| `LEGAL_STREET` | Street and house number | yes      |
+| `LEGAL_CITY`   | Postal code and town    | yes      |
+| `LEGAL_EMAIL`  | Email address           | yes      |
+| `LEGAL_PHONE`  | Phone number            | no       |
+
+1. In the Cloudflare dashboard, open **Workers & Pages** and select the Worker.
+2. Go to **Settings** > **Build** > **Build variables and secrets** and add the variables for production ([Cloudflare documentation](https://developers.cloudflare.com/workers/ci-cd/builds/configuration/#build-variables-and-secrets)). The section **Variables and Secrets** outside of **Build** does not work: it only reaches server code, and the app has none.
+3. Start a new build. The values become part of the pages when they are built.
+
+If a required value is missing, the build still succeeds, but it logs a warning and both pages say what is missing. That is expected in previews, in CI and on other computers. For a manual deployment, put the values into a `.env` file, which git ignores.
+
 ## Manual deployment
 
 `npm run deploy` builds and uploads the app from your computer and asks you to sign in to Cloudflare. Add `-- --dry-run` to check everything without uploading.
