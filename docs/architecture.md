@@ -85,8 +85,14 @@ Reconsider this as soon as an API requires a secret key or a proxy, push alerts 
 | Language      | TypeScript                                         |
 | Unit tests    | Vitest                                             |
 | Browser tests | Playwright                                         |
+| CI            | GitHub Actions                                     |
 | Styling       | CSS custom properties, one set of values per theme |
 | Charts        | Own SVG, no library                                |
+
+### Coverage only for the logic
+
+- Vitest requires 90 % line coverage for the weather adapter, the formats and the mapping from weather to sky. This code needs no browser and is cheap to test.
+- Components, state and the renderer have no minimum. The browser tests cover them by what a user can do. Merging both kinds of coverage would need code of our own and says little about the quality of the tests.
 
 ### Old page
 
