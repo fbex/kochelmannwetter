@@ -1,0 +1,33 @@
+<script lang="ts" module>
+	const PATHS = {
+		search: 'M17.5 11a6.5 6.5 0 1 1-13 0 6.5 6.5 0 0 1 13 0zM16 16l4.5 4.5',
+		pause: 'M9 6v12M15 6v12',
+		play: 'M8 5.5v13l10-6.5z',
+		star: 'M12 4l2.5 5.1 5.6.8-4 4 .9 5.6-5-2.6-5 2.6.9-5.6-4-4 5.6-.8z',
+		warning: 'M12 4L2.8 19.5h18.4zM12 10v4.5M12 17h.01',
+		location: 'M20 4L4 10.5l7 2.5 2.5 7z',
+		theme: 'M20 12a8 8 0 1 1-16 0 8 8 0 0 1 16 0zM12 4v16'
+	};
+	export type IconName = keyof typeof PATHS;
+</script>
+
+<script lang="ts">
+	let { name, filled = false }: { name: IconName; filled?: boolean } = $props();
+</script>
+
+<svg viewBox="0 0 24 24" aria-hidden="true">
+	<path d={PATHS[name]} fill={filled ? 'currentColor' : 'none'} />
+	{#if name === 'theme'}<path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor" />{/if}
+</svg>
+
+<style>
+	svg {
+		flex: none;
+		width: 22px;
+		height: 22px;
+		stroke: currentColor;
+		stroke-width: 1.7;
+		stroke-linecap: round;
+		stroke-linejoin: round;
+	}
+</style>

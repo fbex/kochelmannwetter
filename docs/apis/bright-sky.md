@@ -2,16 +2,16 @@
 
 Serves open data from the German weather service (DWD) as JSON. The app uses it for official alerts and, in a later stage, for the rain radar. Verified on 2026-12-27.
 
-| | |
-| --- | --- |
-| Key | none |
-| Cost | free |
-| Limits | none stated |
-| Requests from the browser | allowed (`access-control-allow-origin: *`) |
-| Coverage | Germany, for the radar also bordering regions |
-| Data licence | DWD terms of use, [CC BY 4.0](https://opendata.dwd.de/climate_environment/CDC/Nutzungsbedingungen_German.pdf), the source must be credited |
-| Availability | no guarantee, run by a single person |
-| Docs | [Home page](https://brightsky.dev/), [OpenAPI](https://api.brightsky.dev/openapi.json) |
+|                           |                                                                                                                                            |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| Key                       | none                                                                                                                                       |
+| Cost                      | free                                                                                                                                       |
+| Limits                    | none stated                                                                                                                                |
+| Requests from the browser | allowed (`access-control-allow-origin: *`)                                                                                                 |
+| Coverage                  | Germany, for the radar also bordering regions                                                                                              |
+| Data licence              | DWD terms of use, [CC BY 4.0](https://opendata.dwd.de/climate_environment/CDC/Nutzungsbedingungen_German.pdf), the source must be credited |
+| Availability              | no guarantee, run by a single person                                                                                                       |
+| Docs                      | [Home page](https://brightsky.dev/), [OpenAPI](https://api.brightsky.dev/openapi.json)                                                     |
 
 ## Alerts
 
@@ -21,26 +21,26 @@ Returns all current alerts for the municipality that contains the coordinates. S
 
 ```json
 {
-  "alerts": [
-    {
-      "id": 3104060,
-      "status": "actual",
-      "onset": "2026-12-28T02:00:00+00:00",
-      "expires": "2026-12-28T17:00:00+00:00",
-      "category": "met",
-      "severity": "moderate",
-      "event_de": "STURMBÖEN",
-      "headline_de": "Amtliche WARNUNG vor STURMBÖEN",
-      "description_de": "…",
-      "instruction_de": "…"
-    }
-  ],
-  "location": {
-    "warn_cell_id": 709162001,
-    "name": "München-Altstadt-Lehel",
-    "district": "München",
-    "state": "Bayern"
-  }
+	"alerts": [
+		{
+			"id": 3104060,
+			"status": "actual",
+			"onset": "2026-12-28T02:00:00+00:00",
+			"expires": "2026-12-28T17:00:00+00:00",
+			"category": "met",
+			"severity": "moderate",
+			"event_de": "STURMBÖEN",
+			"headline_de": "Amtliche WARNUNG vor STURMBÖEN",
+			"description_de": "…",
+			"instruction_de": "…"
+		}
+	],
+	"location": {
+		"warn_cell_id": 709162001,
+		"name": "München-Altstadt-Lehel",
+		"district": "München",
+		"state": "Bayern"
+	}
 }
 ```
 

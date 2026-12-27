@@ -1,0 +1,183 @@
+/** Adapter for Open-Meteo, see docs/apis/open-meteo.md. */
+import { conditionFromWmoCode } from './conditions.ts';
+import { request, roundCoordinate, type Fetch } from './http.ts';
+import { WeatherError, type Forecast, type Place } from './types.ts';
+
+const FORECAST_URL = 'https://api.open-meteo.com/v1/forecast';
+const SEARCH_URL = 'https://geocoding-api.open-meteo.com/v1/search';
+
+const CURRENT = [
+	'temperature_2m',
+	'apparent_temperature',
+	'relative_humidity_2m',
+	'weather_code',
+	'cloud_cover',
+	'wind_speed_10m',
+	'wind_gusts_10m',
+	'wind_direction_10m'
+];
+const HOURLY = [
+	'temperature_2m',
+	'apparent_temperature',
+	'precipitation',
+	'cloud_cover',
+	'weather_code',
+	'wind_speed_10m'
+];
+const DAILY = [
+	'weather_code',
+	'temperature_2m_max',
+	'temperature_2m_min',
+	'precipitation_probability_max',
+	'sunrise',
+	'sunset',
+	'uv_index_max'
+];
+
+/** 24 hours to travel through, plus some reserve while the page stays open. */
+const FORECAST_HOURS = 30;
+
+interface ForecastResponse {
+	utc_offset_seconds: number;
+	current: {
+		time: string;
+		temperature_2m: number;
+		apparent_temperature: number;
+		relative_humidity_2m: number;
+		weather_code: number;
+		cloud_cover: number;
+		wind_speed_10m: number;
+		wind_gusts_10m: number;
+		wind_direction_10m: number;
+	};
+	minutely_15: { time: string[]; precipitation: (number | null)[] };
+	hourly: {
+		time: string[];
+		temperature_2m: number[];
+		apparent_temperature: number[];
+		precipitation: (number | null)[];
+		cloud_cover: number[];
+		weather_code: number[];
+		wind_speed_10m: number[];
+	};
+	daily: {
+		time: string[];
+		weather_code: number[];
+		temperature_2m_max: number[];
+		temperature_2m_min: number[];
+		precipitation_probability_max: (number | null)[];
+		sunrise: string[];
+		sunset: string[];
+		uv_index_max: (number | null)[];
+	};
+}
+
+interface SearchResponse {
+	results?: {
+		id: number;
+		name: string;
+		latitude: number;
+		longitude: number;
+		country?: string;
+		country_code?: string;
+		admin1?: string;
+	}[];
+}
+
+async function requestJson<T>(url: URL, fetch: Fetch, signal?: AbortSignal): Promise<T> {
+	const response = await request(url, fetch, signal);
+	if (response.status === 429) {
+		throw new WeatherError('rate-limited', 'Open-Meteo request limit exceeded');
+	}
+	if (!response.ok) {
+		throw new WeatherError('service', `Open-Meteo answered with status ${response.status}`);
+	}
+	return (await response.json()) as T;
+}
+
+export async function fetchForecast(
+	place: Pick<Place, 'latitude' | 'longitude'>,
+	{ fetch = globalThis.fetch, signal }: { fetch?: Fetch; signal?: AbortSignal } = {}
+): Promise<Forecast> {
+	const url = new URL(FORECAST_URL);
+	url.search = new URLSearchParams({
+		latitude: String(roundCoordinate(place.latitude)),
+		longitude: String(roundCoordinate(place.longitude)),
+		timezone: 'auto',
+		forecast_days: '10',
+		current: CURRENT.join(),
+		hourly: HOURLY.join(),
+		forecast_hours: String(FORECAST_HOURS),
+		daily: DAILY.join(),
+		minutely_15: 'precipitation',
+		forecast_minutely_15: '12'
+	}).toString();
+	return toForecast(await requestJson<ForecastResponse>(url, fetch, signal));
+}
+
+export function toForecast(response: ForecastResponse): Forecast {
+	const { current, minutely_15: quarters, hourly, daily } = response;
+	// Open-Meteo sends local times without a time zone, all with the same offset.
+	const toInstant = (local: string) =>
+		Date.parse(`${local}:00Z`) - response.utc_offset_seconds * 1000;
+
+	return {
+		utcOffsetSeconds: response.utc_offset_seconds,
+		current: {
+			time: toInstant(current.time),
+			temperature: current.temperature_2m,
+			feelsLike: current.apparent_temperature,
+			humidity: current.relative_humidity_2m / 100,
+			condition: conditionFromWmoCode(current.weather_code),
+			clouds: current.cloud_cover / 100,
+			windSpeed: current.wind_speed_10m,
+			windGusts: current.wind_gusts_10m,
+			windDirection: current.wind_direction_10m
+		},
+		hourly: hourly.time.map((time, i) => ({
+			time: toInstant(time),
+			temperature: hourly.temperature_2m[i],
+			feelsLike: hourly.apparent_temperature[i],
+			condition: conditionFromWmoCode(hourly.weather_code[i]),
+			clouds: hourly.cloud_cover[i] / 100,
+			precipitation: hourly.precipitation[i] ?? 0,
+			windSpeed: hourly.wind_speed_10m[i]
+		})),
+		nextHours: quarters.time.map((time, i) => ({
+			time: toInstant(time),
+			// Sum of 15 minutes to rate per hour.
+			precipitation: (quarters.precipitation[i] ?? 0) * 4
+		})),
+		daily: daily.time.map((date, i) => {
+			const chance = daily.precipitation_probability_max[i];
+			return {
+				date,
+				condition: conditionFromWmoCode(daily.weather_code[i]),
+				temperatureMin: daily.temperature_2m_min[i],
+				temperatureMax: daily.temperature_2m_max[i],
+				precipitationChance: chance === null ? null : chance / 100,
+				sunrise: toInstant(daily.sunrise[i]),
+				sunset: toInstant(daily.sunset[i]),
+				uvIndex: daily.uv_index_max[i]
+			};
+		})
+	};
+}
+
+export async function searchPlaces(
+	query: string,
+	{ fetch = globalThis.fetch, signal }: { fetch?: Fetch; signal?: AbortSignal } = {}
+): Promise<Place[]> {
+	const url = new URL(SEARCH_URL);
+	url.search = new URLSearchParams({ name: query, count: '6', language: 'de' }).toString();
+	const { results = [] } = await requestJson<SearchResponse>(url, fetch, signal);
+	return results.map((result) => ({
+		id: String(result.id),
+		name: result.name,
+		region: result.admin1,
+		country: result.country,
+		countryCode: result.country_code,
+		latitude: result.latitude,
+		longitude: result.longitude
+	}));
+}

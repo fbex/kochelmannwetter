@@ -1,6 +1,6 @@
 # Architecture
 
-> **Status: planned.** The new app has not been built yet. This document records the decisions made on 2026-12-27, grows along with the implementation and is completed when version 1 is finished.
+> **Status: in progress.** The base of the app exists: place search, favourites, current weather, forecast and alerts. The rain radar and the retro theme are not built yet. This document is completed when version 1 is finished.
 
 ## Overview
 
@@ -19,6 +19,36 @@ flowchart LR
 - **User interface:** only knows the app's own data model, never an API response. All visible text is German.
 - **Weather adapter:** calls the APIs and translates their responses into the app's data model. API addresses, field names and weather codes appear only here.
 - **Local storage:** favourites, last selected place and theme.
+
+## Structure
+
+| Path                        | Purpose                                                                         |
+| --------------------------- | ------------------------------------------------------------------------------- |
+| `src/routes/+page.svelte`   | The only page. Connects state, sky and components                               |
+| `src/lib/weather/`          | Weather adapter, data model and calculations without browser objects            |
+| `src/lib/weather/fixtures/` | Recorded API responses for the tests                                            |
+| `src/lib/sky/`              | Rendered sky: WebGL renderer, two shaders and the mapping from weather to scene |
+| `src/lib/state/`            | Reactive state: places, weather, theme and access to local storage              |
+| `src/lib/format/`           | German number formats, times and descriptions                                   |
+| `src/lib/components/`       | Svelte components                                                               |
+
+`src/lib/weather/index.ts` is the entry point of the adapter. To replace a weather service, write a new adapter and export it there under the same name.
+
+## From weather to sky
+
+```mermaid
+flowchart LR
+  F[Forecast] --> S[sampleAt<br>weather at one moment]
+  P[Sun position] --> C[sceneFrom<br>plain numbers]
+  S --> C --> R[SkyRenderer<br>WebGL]
+  S --> T[Text and curve]
+```
+
+- The slider on the temperature curve only changes the chosen moment. Text and sky follow from it.
+- The renderer draws clouds at a low resolution and rain, snow and grading on top at full resolution. It lowers the cloud resolution on slow devices.
+- It stops when the sky is out of view, the tab is hidden or the user pauses it. With reduced motion enabled in the system, it starts paused.
+- Without WebGL 2, a gradient replaces the sky and everything else keeps working.
+- The sun position is calculated in the app, because sunrise and sunset times have no meaning during polar day and polar night.
 
 ## Adapter rules
 
@@ -41,25 +71,31 @@ Reconsider this as soon as an API requires a secret key or a proxy, push alerts 
 
 - The Svelte team [recommends SvelteKit](https://svelte.dev/docs/svelte/getting-started) for new projects. It is built on Vite.
 - Switching later would change the project structure and routing.
-- Pages are prerendered where possible, because a pure single-page app [shows content later](https://svelte.dev/docs/kit/single-page-apps).
+- The page is prerendered, because a pure single-page app [shows content later](https://svelte.dev/docs/kit/single-page-apps).
 
 ### Cloudflare Workers for hosting
 
 - Static files are [free and unlimited](https://developers.cloudflare.com/workers/static-assets/billing-and-limitations).
-- With `worker: false`, the [Cloudflare adapter](https://svelte.dev/docs/kit/adapter-cloudflare) deploys static files only. Without that option, server functions become possible in the same project.
+- With `worker: false`, the [Cloudflare adapter](https://svelte.dev/docs/kit/adapter-cloudflare) builds static files only. Without that option, server functions become possible in the same project.
 
 ### Other tools
 
-| Purpose | Tool |
-| --- | --- |
-| Language | TypeScript |
-| Unit and component tests | Vitest |
-| Browser tests | Playwright |
-| Styling | CSS custom properties, one set of values per theme |
-| Charts | Own SVG, no library |
+| Purpose       | Tool                                               |
+| ------------- | -------------------------------------------------- |
+| Language      | TypeScript                                         |
+| Unit tests    | Vitest                                             |
+| Browser tests | Playwright                                         |
+| Styling       | CSS custom properties, one set of values per theme |
+| Charts        | Own SVG, no library                                |
+
+### Old page
+
+The new app replaces the old joke page. Its last version, including the retro theme, is commit [`39bbb5b`](https://github.com/fbex/kochelmannwetter/tree/39bbb5b) and serves as the template for the later retro theme.
 
 ## Privacy
 
 - The location is requested only after a click and is rounded before any request.
-- The IP address and rounded coordinates are sent to Open-Meteo and Bright Sky. The privacy notice must say so.
+- The IP address and rounded coordinates are sent to Open-Meteo and Bright Sky. The footer says so.
+- Bright Sky is only asked for places in Germany or when the country is unknown.
+- Fonts are served by the app itself.
 - No tracking, no cookies, no accounts.

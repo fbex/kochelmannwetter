@@ -1,0 +1,95 @@
+import { describe, expect, it, vi } from 'vitest';
+import forecastResponse from './fixtures/forecast-munich.json';
+import placesResponse from './fixtures/places-muenchen.json';
+import { fetchForecast, searchPlaces, toForecast } from './open-meteo.ts';
+import { WeatherError } from './types.ts';
+
+const respondWith = (body: unknown, status = 200) =>
+	vi.fn<typeof fetch>(() => Promise.resolve(Response.json(body, { status })));
+
+describe('toForecast', () => {
+	const forecast = toForecast(forecastResponse);
+
+	it('reads local times with the offset of the place', () => {
+		expect(new Date(forecast.current.time).toISOString()).toBe('2026-12-27T15:45:00.000Z');
+		expect(new Date(forecast.daily[0].sunset).toISOString()).toBe('2026-12-27T15:26:00.000Z');
+	});
+
+	it('turns columns into rows', () => {
+		expect(forecast.hourly).toHaveLength(30);
+		expect(forecast.hourly[2]).toMatchObject({
+			temperature: 4.4,
+			precipitation: 0.6,
+			clouds: 0.97
+		});
+		expect(forecast.daily).toHaveLength(10);
+		expect(forecast.daily[8]).toMatchObject({
+			date: '2027-01-04',
+			condition: 'light-snow',
+			temperatureMin: -3.1,
+			temperatureMax: -1
+		});
+	});
+
+	it('converts 15-minute sums to hourly rates', () => {
+		expect(forecast.nextHours[2].precipitation).toBeCloseTo(1.6);
+	});
+
+	it('accepts missing values', () => {
+		const daily = {
+			...forecastResponse.daily,
+			precipitation_probability_max: Array<null>(10).fill(null),
+			uv_index_max: Array<null>(10).fill(null)
+		};
+		expect(toForecast({ ...forecastResponse, daily }).daily[0]).toMatchObject({
+			precipitationChance: null,
+			uvIndex: null
+		});
+	});
+});
+
+describe('fetchForecast', () => {
+	it('only sends rounded coordinates', async () => {
+		const fetch = respondWith(forecastResponse);
+		await fetchForecast({ latitude: 48.13743, longitude: 11.57549 }, { fetch });
+		const { searchParams } = fetch.mock.calls[0][0] as URL;
+		expect(searchParams.get('latitude')).toBe('48.14');
+		expect(searchParams.get('longitude')).toBe('11.58');
+	});
+
+	it.each([
+		[429, 'rate-limited'],
+		[500, 'service']
+	])('reports status %i as %s', async (status, reason) => {
+		const fetch = respondWith({ error: true }, status);
+		await expect(fetchForecast({ latitude: 0, longitude: 0 }, { fetch })).rejects.toMatchObject({
+			reason
+		});
+	});
+
+	it('reports a failed connection', async () => {
+		const fetch = vi.fn(() => Promise.reject(new TypeError('Failed to fetch')));
+		const result = fetchForecast({ latitude: 0, longitude: 0 }, { fetch });
+		await expect(result).rejects.toBeInstanceOf(WeatherError);
+		await expect(result).rejects.toMatchObject({ reason: 'network' });
+	});
+});
+
+describe('searchPlaces', () => {
+	it('returns places with their region', async () => {
+		const places = await searchPlaces('München', { fetch: respondWith(placesResponse) });
+		expect(places[0]).toEqual({
+			id: '2867714',
+			name: 'München',
+			region: 'Bayern',
+			country: 'Deutschland',
+			countryCode: 'DE',
+			latitude: 48.13743,
+			longitude: 11.57549
+		});
+	});
+
+	it('returns an empty list if nothing was found', async () => {
+		expect(await searchPlaces('xyz', { fetch: respondWith({}) })).toEqual([]);
+	});
+});

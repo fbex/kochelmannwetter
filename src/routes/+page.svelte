@@ -1,0 +1,350 @@
+<script lang="ts">
+	import { onMount } from 'svelte';
+	import { MediaQuery } from 'svelte/reactivity';
+	import AlertDialog from '#lib/components/AlertDialog.svelte';
+	import DayList from '#lib/components/DayList.svelte';
+	import Facts from '#lib/components/Facts.svelte';
+	import Horizon from '#lib/components/Horizon.svelte';
+	import Icon from '#lib/components/Icon.svelte';
+	import PlaceTabs from '#lib/components/PlaceTabs.svelte';
+	import SearchDialog from '#lib/components/SearchDialog.svelte';
+	import Sky from '#lib/components/Sky.svelte';
+	import {
+		describeAlertPeriod,
+		describeOutlook,
+		ERROR_MESSAGES,
+		formatAlertEvent
+	} from '#lib/format/describe.ts';
+	import {
+		formatDay,
+		formatDegrees,
+		formatNumber,
+		formatTime,
+		localDate
+	} from '#lib/format/format.ts';
+	import { IDLE_SCENE, sceneFrom } from '#lib/sky/scene.ts';
+	import { HERE_ID, Places } from '#lib/state/places.svelte.ts';
+	import { Theme } from '#lib/state/theme.svelte.ts';
+	import { Weather } from '#lib/state/weather.svelte.ts';
+	import { sunPosition } from '#lib/weather/sun.ts';
+	import { nextChange, sampleAt } from '#lib/weather/timeline.ts';
+	import type { Place } from '#lib/weather/types.ts';
+
+	const HOUR = 3_600_000;
+	const MINUTE = 60_000;
+
+	const places = new Places();
+	const theme = new Theme();
+	const weather = new Weather();
+	const reducedMotion = new MediaQuery('(prefers-reduced-motion: reduce)', false);
+
+	/** False in the prerendered page, which cannot know the stored places. */
+	let ready = $state(false);
+	let now = $state(0);
+	/** Hours between now and the moment the page shows. */
+	let hours = $state(0);
+	let openDialog = $state<'search' | 'alerts' | null>(null);
+	/** Follows the system setting until the user presses the button. */
+	let paused = $derived(reducedMotion.current);
+
+	const place = $derived(places.selected);
+	const forecast = $derived(weather.forecast);
+	const alerts = $derived(weather.alerts?.status === 'ok' ? weather.alerts.alerts : []);
+
+	/** Everything the page says about the chosen moment. */
+	const moment = $derived.by(() => {
+		if (!forecast || !place) return null;
+		const offset = forecast.utcOffsetSeconds;
+		// Later moments snap to quarter hours, so that they read as round times.
+		const time = hours === 0 ? now : Math.round((now + hours * HOUR) / (15 * MINUTE)) * 15 * MINUTE;
+		const sample = sampleAt(forecast, time);
+		const sun = sunPosition(time, place.latitude, place.longitude);
+		const day = formatDay(localDate(time, offset), localDate(now, offset));
+		return {
+			label: hours === 0 ? 'Jetzt' : `${day}, ${formatTime(time, offset)} Uhr`,
+			sample,
+			outlook: describeOutlook(
+				sample.condition,
+				sun.elevation > -0.833,
+				nextChange(forecast, time),
+				offset
+			),
+			scene: sceneFrom(sample, sun)
+		};
+	});
+
+	const today = $derived(forecast ? localDate(now, forecast.utcOffsetSeconds) : '');
+
+	onMount(() => {
+		now = Date.now();
+		theme.restore();
+		places.restore();
+		ready = true;
+		if (place) void weather.load(place);
+
+		const update = () => {
+			if (document.hidden) return;
+			now = Date.now();
+			if (place) weather.refresh(place);
+		};
+		const timer = setInterval(update, MINUTE);
+		document.addEventListener('visibilitychange', update);
+		return () => {
+			clearInterval(timer);
+			document.removeEventListener('visibilitychange', update);
+			weather.cancel();
+		};
+	});
+
+	function select(next: Place) {
+		openDialog = null;
+		hours = 0;
+		now = Date.now();
+		places.select(next);
+		void weather.load(next);
+	}
+</script>
+
+<svelte:head>
+	<title>{place ? `${place.name} · Kochelmannwetter` : 'Kochelmannwetter'}</title>
+	<meta
+		name="description"
+		content="Aktuelles Wetter, Vorhersage für 24 Stunden und zehn Tage und amtliche Warnungen, ohne Werbung und Tracking."
+	/>
+</svelte:head>
+
+<main>
+	<div class="hero">
+		<Sky scene={moment?.scene ?? IDLE_SCENE} dark={theme.dark} {paused} />
+		<div class="page-width">
+			<header>
+				<PlaceTabs places={places.tabs} selected={place} onselect={select} />
+				{#if place && place.id !== HERE_ID}
+					<button
+						class="tool"
+						aria-label="{place.name} als Favorit"
+						aria-pressed={places.selectedIsFavourite}
+						onclick={() => places.toggleFavourite()}
+					>
+						<Icon name="star" filled={places.selectedIsFavourite} />
+					</button>
+				{/if}
+				<button class="tool" aria-label="Ort suchen" onclick={() => (openDialog = 'search')}>
+					<Icon name="search" />
+				</button>
+				<button
+					class="tool"
+					aria-label={paused ? 'Bewegung starten' : 'Bewegung anhalten'}
+					onclick={() => (paused = !paused)}
+				>
+					<Icon name={paused ? 'play' : 'pause'} />
+				</button>
+				<button
+					class="tool"
+					aria-label={theme.dark ? 'Helles Design' : 'Dunkles Design'}
+					onclick={() => theme.toggle()}
+				>
+					<Icon name="theme" />
+				</button>
+			</header>
+
+			<div class="now">
+				{#if moment && forecast && place}
+					<h1 class="visually-hidden">Wetter in {place.name}</h1>
+					<p class="when">{moment.label}</p>
+					<p class="temperature">{formatDegrees(moment.sample.temperature)}</p>
+					<p class="outlook">{moment.outlook}</p>
+					<p class="details">
+						Gefühlt {formatDegrees(moment.sample.feelsLike)}, Wind
+						{formatNumber(moment.sample.windSpeed)} km/h
+					</p>
+					{#if alerts.length > 0}
+						<button class="alert" onclick={() => (openDialog = 'alerts')}>
+							<Icon name="warning" />
+							<span>
+								{formatAlertEvent(alerts[0].event)}
+								{describeAlertPeriod(alerts[0], now, forecast.utcOffsetSeconds)}
+								{#if alerts.length > 1}(+{alerts.length - 1}){/if}
+							</span>
+						</button>
+					{:else if weather.alerts?.status === 'unavailable'}
+						<p class="details">Amtliche Warnungen sind gerade nicht abrufbar.</p>
+					{/if}
+					{#if weather.error}
+						<p class="details" role="status">
+							Stand {formatTime(forecast.current.time, forecast.utcOffsetSeconds)} Uhr. Die Aktualisierung
+							hat nicht geklappt.
+						</p>
+					{/if}
+				{:else if weather.error && place}
+					<h1 class="outlook">Kein Wetter für {place.name}</h1>
+					<p class="details" role="alert">{ERROR_MESSAGES[weather.error]}</p>
+					<button class="action" onclick={() => weather.load(place)}>Noch einmal versuchen</button>
+				{:else if ready && !place}
+					<h1 class="outlook">Welches Wetter interessiert dich?</h1>
+					<p class="details">Suche einen Ort oder verwende deinen Standort.</p>
+					<button class="action" onclick={() => (openDialog = 'search')}>
+						<Icon name="search" /> Ort suchen
+					</button>
+				{:else}
+					<h1 class="visually-hidden">Kochelmannwetter</h1>
+					<p class="when" role="status">{ready ? 'Wetter wird geladen …' : ''}</p>
+					<noscript><p class="outlook">Diese Seite braucht JavaScript.</p></noscript>
+				{/if}
+			</div>
+		</div>
+		{#if moment && forecast}
+			<Horizon
+				{forecast}
+				start={now}
+				bind:hours
+				valueText="{moment.label}, {formatDegrees(moment.sample.temperature)}, {moment.outlook}"
+			/>
+		{/if}
+	</div>
+
+	{#if forecast && place}
+		<div class="page-width overview">
+			<DayList days={forecast.daily} {today} />
+			<Facts {forecast} {place} {today} {now} />
+		</div>
+	{/if}
+</main>
+
+<footer class="page-width">
+	Wetterdaten: <a href="https://open-meteo.com/">Open-Meteo</a> (CC BY 4.0). Warnungen:
+	<a href="https://www.dwd.de/">Deutscher Wetterdienst</a> über
+	<a href="https://brightsky.dev/">Bright Sky</a>. Deine IP-Adresse und der gerundete Ort gehen
+	direkt an diese Dienste.
+</footer>
+
+{#if openDialog === 'search'}
+	<SearchDialog onselect={select} onclose={() => (openDialog = null)} />
+{:else if openDialog === 'alerts' && forecast}
+	<AlertDialog
+		{alerts}
+		{now}
+		utcOffsetSeconds={forecast.utcOffsetSeconds}
+		onclose={() => (openDialog = null)}
+	/>
+{/if}
+
+<style>
+	.hero {
+		position: relative;
+		isolation: isolate;
+		height: clamp(640px, 100svh, 900px);
+		overflow: hidden;
+		background: linear-gradient(#22344c, #7d8ea3);
+		color: #fff;
+	}
+
+	header {
+		display: flex;
+		align-items: center;
+		gap: 4px 12px;
+		padding-top: 14px;
+	}
+
+	.tool {
+		display: grid;
+		flex: none;
+		place-items: center;
+		width: 44px;
+		height: 44px;
+	}
+
+	.now {
+		padding-top: clamp(14px, 4.5vh, 52px);
+		text-shadow: 0 1px 24px #0006;
+	}
+
+	.when {
+		margin: 0;
+		font-size: 17px;
+		font-weight: 600;
+	}
+
+	.temperature {
+		margin: 0 0 0 -0.045em;
+		font-size: clamp(136px, 25vh, 232px);
+		font-stretch: 88%;
+		font-weight: 500;
+		line-height: 0.86;
+		letter-spacing: -0.055em;
+	}
+
+	.outlook {
+		max-width: 15em;
+		margin: 18px 0 0;
+		font-size: clamp(25px, 3.2vw, 38px);
+		font-weight: 600;
+		line-height: 1.12;
+		letter-spacing: -0.02em;
+		text-wrap: balance;
+	}
+
+	.details {
+		max-width: 34em;
+		margin: 8px 0 0;
+		color: #fffffff0;
+		font-size: 17px;
+	}
+
+	.alert,
+	.action {
+		display: inline-flex;
+		align-items: center;
+		gap: 10px;
+		min-height: 44px;
+		margin-top: 18px;
+		padding: 6px 16px 6px 12px;
+		border-radius: 22px;
+		background: #10141c8c;
+		box-shadow: inset 0 0 0 1px #ffffff2e;
+		backdrop-filter: blur(18px) saturate(1.5);
+		font-weight: 600;
+		text-align: left;
+	}
+
+	.alert {
+		color: #ffd48a;
+		font-size: 15px;
+	}
+
+	.action {
+		padding-inline: 16px;
+	}
+
+	.overview {
+		display: grid;
+		grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
+		gap: clamp(32px, 6vw, 88px);
+		padding-block: 34px 28px;
+	}
+
+	footer {
+		padding-block: 16px 34px;
+		color: var(--text-soft);
+		font-size: 14px;
+	}
+
+	.visually-hidden {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		margin: -1px;
+		overflow: hidden;
+		clip-path: inset(50%);
+	}
+
+	@media (max-width: 780px) {
+		.overview {
+			grid-template-columns: minmax(0, 1fr);
+		}
+
+		header {
+			gap: 0;
+		}
+	}
+</style>

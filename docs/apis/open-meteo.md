@@ -2,15 +2,15 @@
 
 Main source for the forecast and place search. Verified on 2026-12-27.
 
-| | |
-| --- | --- |
-| Key | none |
-| Cost | free for non-commercial use; ads or subscriptions count as commercial |
-| Limits | 600 per minute, 5,000 per hour, 10,000 per day, 300,000 per month, per IP address |
-| Requests from the browser | allowed (`access-control-allow-origin: *`) |
-| Licence | CC BY 4.0, the app must link to the source |
-| Availability | no guarantee |
-| Docs | [Forecast](https://open-meteo.com/en/docs), [Geocoding](https://open-meteo.com/en/docs/geocoding-api), [Terms](https://open-meteo.com/en/terms), [Pricing](https://open-meteo.com/en/pricing) |
+|                           |                                                                                                                                                                                               |
+| ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Key                       | none                                                                                                                                                                                          |
+| Cost                      | free for non-commercial use; ads or subscriptions count as commercial                                                                                                                         |
+| Limits                    | 600 per minute, 5,000 per hour, 10,000 per day, 300,000 per month, per IP address                                                                                                             |
+| Requests from the browser | allowed (`access-control-allow-origin: *`)                                                                                                                                                    |
+| Licence                   | CC BY 4.0, the app must link to the source                                                                                                                                                    |
+| Availability              | no guarantee                                                                                                                                                                                  |
+| Docs                      | [Forecast](https://open-meteo.com/en/docs), [Geocoding](https://open-meteo.com/en/docs/geocoding-api), [Terms](https://open-meteo.com/en/terms), [Pricing](https://open-meteo.com/en/pricing) |
 
 Requests with more than 10 weather variables or more than 2 weeks count as several calls. For example, 15 variables over 2 weeks count as 1.5.
 
@@ -18,45 +18,45 @@ Requests with more than 10 weather variables or more than 2 weeks count as sever
 
 `GET https://api.open-meteo.com/v1/forecast`
 
-| Parameter | Value in the app | Meaning |
-| --- | --- | --- |
-| `latitude`, `longitude` | rounded coordinates | place |
-| `timezone` | `auto` | times in the place's local time |
-| `forecast_days` | `10` | 0 to 16 are possible |
-| `current` | see below | current conditions |
-| `hourly`, `forecast_hours` | see below, `48` | hourly values |
-| `daily` | see below | daily values |
-| `minutely_15`, `forecast_minutely_15` | `precipitation`, `12` | rain in the next three hours |
+| Parameter                             | Value in the app      | Meaning                         |
+| ------------------------------------- | --------------------- | ------------------------------- |
+| `latitude`, `longitude`               | rounded coordinates   | place                           |
+| `timezone`                            | `auto`                | times in the place's local time |
+| `forecast_days`                       | `10`                  | 0 to 16 are possible            |
+| `current`                             | see below             | current conditions              |
+| `hourly`, `forecast_hours`            | see below, `30`       | hourly values                   |
+| `daily`                               | see below             | daily values                    |
+| `minutely_15`, `forecast_minutely_15` | `precipitation`, `12` | rain in the next three hours    |
 
-Planned variables:
+Variables:
 
-- **current:** `temperature_2m`, `apparent_temperature`, `relative_humidity_2m`, `is_day`, `weather_code`, `wind_speed_10m`, `wind_gusts_10m`, `wind_direction_10m`
-- **hourly:** `temperature_2m`, `precipitation_probability`, `precipitation`, `weather_code`, `is_day`
-- **daily:** `weather_code`, `temperature_2m_max`, `temperature_2m_min`, `precipitation_sum`, `precipitation_probability_max`, `sunrise`, `sunset`, `uv_index_max`
+- **current:** `temperature_2m`, `apparent_temperature`, `relative_humidity_2m`, `weather_code`, `cloud_cover`, `wind_speed_10m`, `wind_gusts_10m`, `wind_direction_10m`
+- **hourly:** `temperature_2m`, `apparent_temperature`, `precipitation`, `cloud_cover`, `weather_code`, `wind_speed_10m`
+- **daily:** `weather_code`, `temperature_2m_max`, `temperature_2m_min`, `precipitation_probability_max`, `sunrise`, `sunset`, `uv_index_max`
 
 Shortened real response for Munich:
 
 ```json
 {
-  "utc_offset_seconds": 3600,
-  "timezone": "Europe/Berlin",
-  "current_units": { "temperature_2m": "°C", "wind_speed_10m": "km/h" },
-  "current": {
-    "time": "2026-12-27T16:15",
-    "interval": 900,
-    "temperature_2m": 4.5,
-    "apparent_temperature": 1.8,
-    "weather_code": 61
-  },
-  "minutely_15": {
-    "time": ["2026-12-27T17:00", "2026-12-27T17:15"],
-    "precipitation": [0.1, 0.4]
-  },
-  "daily": {
-    "time": ["2026-12-27", "2026-12-28"],
-    "temperature_2m_max": [5.9, 7.7],
-    "sunrise": ["2026-12-27T08:03", "2026-12-28T08:03"]
-  }
+	"utc_offset_seconds": 3600,
+	"timezone": "Europe/Berlin",
+	"current_units": { "temperature_2m": "°C", "wind_speed_10m": "km/h" },
+	"current": {
+		"time": "2026-12-27T16:15",
+		"interval": 900,
+		"temperature_2m": 4.5,
+		"apparent_temperature": 1.8,
+		"weather_code": 61
+	},
+	"minutely_15": {
+		"time": ["2026-12-27T17:00", "2026-12-27T17:15"],
+		"precipitation": [0.1, 0.4]
+	},
+	"daily": {
+		"time": ["2026-12-27", "2026-12-28"],
+		"temperature_2m_max": [5.9, 7.7],
+		"sunrise": ["2026-12-27T08:03", "2026-12-28T08:03"]
+	}
 }
 ```
 
@@ -64,6 +64,7 @@ Shortened real response for Munich:
 
 - **Times carry no time zone.** `2026-12-27T16:15` is local time at the requested place. `new Date(...)` would read it as the device's local time.
 - **Columns, not rows:** `hourly`, `daily` and `minutely_15` return one array per variable. The same index means the same point in time.
+- **Precipitation is a sum of the preceding step.** The hourly value for 17:00 covers 16:00 to 17:00. The adapter converts all sums to mm/h.
 - **15-minute values** are truly modelled only in parts of Central Europe and North America. Elsewhere they are interpolated from hourly values, so a rain notice is less precise there.
 - **`weather_code`** is a WMO code. The adapter maps it to a condition.
 
@@ -88,17 +89,17 @@ This happens quickly on cloud and CI servers, because many users share the same 
 
 ```json
 {
-  "results": [
-    {
-      "id": 2867714,
-      "name": "München",
-      "latitude": 48.13743,
-      "longitude": 11.57549,
-      "country_code": "DE",
-      "timezone": "Europe/Berlin",
-      "country": "Deutschland",
-      "admin1": "Bayern"
-    }
-  ]
+	"results": [
+		{
+			"id": 2867714,
+			"name": "München",
+			"latitude": 48.13743,
+			"longitude": 11.57549,
+			"country_code": "DE",
+			"timezone": "Europe/Berlin",
+			"country": "Deutschland",
+			"admin1": "Bayern"
+		}
+	]
 }
 ```

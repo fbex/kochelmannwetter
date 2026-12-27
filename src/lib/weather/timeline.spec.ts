@@ -1,0 +1,52 @@
+import { describe, expect, it } from 'vitest';
+import forecastResponse from './fixtures/forecast-munich.json';
+import { toForecast } from './open-meteo.ts';
+import { nextChange, sampleAt } from './timeline.ts';
+
+const forecast = toForecast(forecastResponse);
+const at = (time: string) => Date.parse(`${time}+01:00`);
+
+describe('sampleAt', () => {
+	it('interpolates between hours', () => {
+		expect(sampleAt(forecast, at('2026-12-27T20:30')).temperature).toBeCloseTo(3.5);
+	});
+
+	it('uses the current values for now', () => {
+		expect(sampleAt(forecast, forecast.current.time).temperature).toBe(4.5);
+	});
+
+	it('prefers 15-minute precipitation and falls back to hours', () => {
+		expect(sampleAt(forecast, at('2026-12-27T17:10')).precipitation).toBeCloseTo(1.6);
+		expect(sampleAt(forecast, at('2026-12-28T05:30')).precipitation).toBeCloseTo(0.3);
+	});
+
+	it('stays within the forecast', () => {
+		expect(sampleAt(forecast, at('2027-02-01T00:00')).temperature).toBe(6.9);
+	});
+
+	it('shows a shower that the hourly condition misses', () => {
+		const dry = forecast.hourly.map((hour) => ({ ...hour, condition: 'overcast' as const }));
+		const sample = sampleAt({ ...forecast, hourly: dry }, at('2026-12-27T17:10'));
+		expect(sample.condition).toBe('light-rain');
+	});
+});
+
+describe('nextChange', () => {
+	it('finds the end of the rain', () => {
+		expect(nextChange(forecast, at('2026-12-27T17:00'))).toEqual({
+			kind: 'dry',
+			time: at('2026-12-27T19:30')
+		});
+	});
+
+	it('finds the start of the rain', () => {
+		expect(nextChange(forecast, at('2026-12-27T21:00'))).toEqual({
+			kind: 'rain',
+			time: at('2026-12-28T03:30')
+		});
+	});
+
+	it('ignores changes that are far away', () => {
+		expect(nextChange(forecast, at('2026-12-27T21:00'), 3)).toBeNull();
+	});
+});
