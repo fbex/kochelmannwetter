@@ -3,6 +3,7 @@
 | Document                         | Contents                                                    |
 | -------------------------------- | ----------------------------------------------------------- |
 | [Architecture](architecture.md)  | Structure of the app, decisions and the reasons behind them |
+| [Deployment](deployment.md)      | Hosting on Cloudflare, builds and previews                  |
 | [Open-Meteo](apis/open-meteo.md) | Forecast and place search                                   |
 | [Bright Sky](apis/bright-sky.md) | Severe weather alerts, rain radar later                     |
 
