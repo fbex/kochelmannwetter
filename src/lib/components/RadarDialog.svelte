@@ -295,8 +295,8 @@
 		position: absolute;
 		inset: 0 calc(50% - 50vw) -56px;
 		z-index: -1;
-		background: linear-gradient(var(--background) 30%, transparent);
-		opacity: 0.94;
+		background: linear-gradient(var(--background) 50%, transparent);
+		opacity: 0.96;
 	}
 
 	.statement {
@@ -394,6 +394,7 @@
 		margin: 0;
 		color: var(--text-soft);
 		font-size: 13px;
+		text-wrap: pretty;
 		line-height: 1.4;
 	}
 

@@ -41,7 +41,7 @@ export function mapStyle(place: Place, dark: boolean): StyleSpecification {
 	const colours = COLOURS[dark ? 'dark' : 'light'];
 	const position = {
 		type: 'Feature' as const,
-		properties: {},
+		properties: { name: place.name },
 		geometry: { type: 'Point' as const, coordinates: [place.longitude, place.latitude] }
 	};
 	const label: SymbolLayerSpecification['layout'] = {
@@ -153,7 +153,12 @@ export function mapStyle(place: Place, dark: boolean): StyleSpecification {
 				type: 'symbol',
 				source: 'map',
 				'source-layer': 'place',
-				filter: ['match', ['get', 'class'], ['city', 'town'], true, false],
+				filter: [
+					'all',
+					['match', ['get', 'class'], ['city', 'town'], true, false],
+					// The place has a label of its own next to its marker.
+					['!=', ['coalesce', ['get', 'name:de'], ['get', 'name']], place.name]
+				],
 				layout: {
 					...label,
 					'text-font': ['Semibold', FONT],
@@ -180,6 +185,19 @@ export function mapStyle(place: Place, dark: boolean): StyleSpecification {
 					'circle-stroke-color': colours.ink,
 					'circle-stroke-width': 3
 				}
+			},
+			{
+				id: 'place-label',
+				type: 'symbol',
+				source: 'place',
+				layout: {
+					'text-field': ['get', 'name'],
+					'text-font': ['Bold', FONT],
+					'text-size': 16,
+					'text-anchor': 'bottom',
+					'text-offset': [0, -0.8]
+				},
+				paint: { ...halo, 'text-color': colours.ink }
 			}
 		]
 	};
