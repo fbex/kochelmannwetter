@@ -60,8 +60,10 @@
 		const sample = sampleAt(forecast, time);
 		const sun = sunPosition(time, place.latitude, place.longitude);
 		const day = formatDay(localDate(time, offset), localDate(now, offset));
+		const clock = formatTime(time, offset);
 		return {
-			label: hours === 0 ? 'Jetzt' : `${day}, ${formatTime(time, offset)} Uhr`,
+			label: hours === 0 ? 'Jetzt' : `${day}, ${clock} Uhr`,
+			shortLabel: hours === 0 ? 'Jetzt' : clock,
 			sample,
 			outlook: describeOutlook(
 				sample.condition,
@@ -198,6 +200,7 @@
 				{forecast}
 				start={now}
 				bind:hours
+				label={moment.shortLabel}
 				valueText="{moment.label}, {formatDegrees(moment.sample.temperature)}, {moment.outlook}"
 			/>
 		{/if}

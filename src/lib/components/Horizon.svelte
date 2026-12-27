@@ -12,14 +12,23 @@
 		forecast,
 		start,
 		hours = $bindable(),
+		label,
 		valueText
-	}: { forecast: Forecast; start: number; hours: number; valueText: string } = $props();
+	}: {
+		forecast: Forecast;
+		start: number;
+		hours: number;
+		label: string;
+		valueText: string;
+	} = $props();
 
 	const HOUR = 3_600_000;
 	const HEIGHT = 212;
 	const CURVE_TOP = 42;
 	const CURVE_HEIGHT = 62;
-	const KNOB_RADIUS = 9;
+	const KNOB_RADIUS = 14;
+	const LABEL_WIDTH = 58;
+	const LABEL_HEIGHT = 26;
 	/** Invisible grip of the range input, wide enough for a finger. */
 	const GRIP_WIDTH = 44;
 	const STEPS = TIMELINE_HOURS * 4;
@@ -77,6 +86,10 @@
 	});
 
 	const knob = $derived(curve[Math.round(hours * 4)]);
+	/** Keeps the label inside the page at both ends of the curve. */
+	const labelX = $derived(
+		Math.min(Math.max(knob.x, LABEL_WIDTH / 2 + 6), width - LABEL_WIDTH / 2 - 6) - knob.x
+	);
 </script>
 
 <div class="horizon" bind:clientWidth={width} style:height="{HEIGHT}px">
@@ -108,8 +121,18 @@
 				<text class="hour" x={label.x} y={HEIGHT - 16}>{label.hour}</text>
 			{/each}
 			<g transform="translate({knob.x} {knob.y})">
-				<path class="pointer" d="M0 -40V0" />
+				<path class="pointer" d="M0 -26V0" />
 				<circle class="knob" r={KNOB_RADIUS} />
+				<path class="arrows" d="M-4 -4l-4 4 4 4M4 -4l4 4-4 4" />
+				<rect
+					class="label"
+					x={labelX - LABEL_WIDTH / 2}
+					y={-24 - LABEL_HEIGHT}
+					width={LABEL_WIDTH}
+					height={LABEL_HEIGHT}
+					rx={LABEL_HEIGHT / 2}
+				/>
+				<text class="label-text" x={labelX} y={-24 - LABEL_HEIGHT / 2}>{label}</text>
 			</g>
 		</svg>
 	{/if}
@@ -199,11 +222,29 @@
 	.knob {
 		fill: #fff;
 		stroke: light-dark(#14171c, #0a0c10);
-		stroke-width: 3;
+		stroke-width: 2;
+	}
+
+	.arrows {
+		fill: none;
+		stroke: #14171c;
+		stroke-width: 2;
+		stroke-linecap: round;
+		stroke-linejoin: round;
+	}
+
+	.label {
+		fill: #fff;
+	}
+
+	.label-text {
+		fill: #14171c;
+		dominant-baseline: central;
+		font-variant-numeric: tabular-nums;
 	}
 
 	input:focus-visible + svg .knob {
 		stroke: var(--rain);
-		stroke-width: 5;
+		stroke-width: 4;
 	}
 </style>

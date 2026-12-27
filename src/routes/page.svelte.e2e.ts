@@ -43,7 +43,7 @@ test('travels through the day with the keyboard', async ({ page }) => {
 	await slider.press('End');
 	await expect(page.getByText('Morgen, 16:45 Uhr')).toBeVisible();
 	await slider.press('Home');
-	await expect(page.getByText('Jetzt', { exact: true })).toBeVisible();
+	await expect(page.getByRole('paragraph').filter({ hasText: /^Jetzt$/ })).toBeVisible();
 });
 
 test('travels through the day by dragging the knob', async ({ page }) => {
@@ -60,6 +60,7 @@ test('travels through the day by dragging the knob', async ({ page }) => {
 	await page.mouse.up();
 	await expect(slider).toHaveValue('12');
 	await expect(page.getByText('Morgen, 04:45 Uhr')).toBeVisible();
+	await expect(page.locator('.label-text')).toHaveText('04:45');
 });
 
 test('keeps favourites, the place and the theme after a reload', async ({ page }) => {
@@ -73,7 +74,7 @@ test('keeps favourites, the place and the theme after a reload', async ({ page }
 		'true'
 	);
 	await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
-	await expect(page.getByText('Jetzt', { exact: true })).toBeVisible();
+	await expect(page.getByRole('paragraph').filter({ hasText: /^Jetzt$/ })).toBeVisible();
 });
 
 test('shows official alerts with their details', async ({ page }) => {
@@ -100,7 +101,7 @@ test('offers another try when the forecast fails', async ({ page }) => {
 	await page.unroute('https://api.open-meteo.com/**');
 	await mockServices(page);
 	await page.getByRole('button', { name: 'Noch einmal versuchen' }).click();
-	await expect(page.getByText('Jetzt', { exact: true })).toBeVisible();
+	await expect(page.getByRole('paragraph').filter({ hasText: /^Jetzt$/ })).toBeVisible();
 });
 
 test('uses the location of the device', async ({ page, context }) => {
