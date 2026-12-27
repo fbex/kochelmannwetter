@@ -1,11 +1,21 @@
 import { defineConfig } from '@playwright/test';
 
+const ci = !!process.env.CI;
+
 export default defineConfig({
-	webServer: { command: 'npm run build && npm run preview', port: 4173 },
+	// CI builds in a step of its own, so that a broken build is easy to tell from a failing test.
+	webServer: { command: ci ? 'npm run preview' : 'npm run build && npm run preview', port: 4173 },
+	fullyParallel: true,
+	// A forgotten test.only would otherwise skip all other tests.
+	forbidOnly: ci,
+	// A test that only passes on the second try is reported as flaky, with a trace.
+	retries: ci ? 1 : 0,
+	reporter: ci ? [['github'], ['list'], ['html', { open: 'never' }]] : 'list',
 	use: {
 		baseURL: 'http://localhost:4173',
 		locale: 'de-DE',
 		timezoneId: 'Europe/Berlin',
+		trace: 'on-first-retry',
 		// Set this where a browser is already installed. Playwright uses its own by default.
 		launchOptions: { executablePath: process.env.CHROMIUM_PATH }
 	},
