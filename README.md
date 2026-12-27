@@ -6,7 +6,7 @@ The user interface is German. Everything technical in this repository is English
 
 ## Development
 
-You need Node.js 22 or newer.
+You need Node.js 22.19 or newer.
 
 ```sh
 npm install

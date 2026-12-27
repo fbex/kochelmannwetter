@@ -1,0 +1,8 @@
+# Keeps the existing Netlify site and its pull request previews working until
+# the app is hosted on Cloudflare. Delete this file and the Netlify link then.
+[build]
+command = "npm run build"
+publish = ".cloudflare/output/v1/workers/default/assets"
+
+[build.environment]
+NODE_VERSION = "22"
