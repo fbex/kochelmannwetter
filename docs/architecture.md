@@ -85,6 +85,7 @@ Reconsider this as soon as an API requires a secret key or a proxy, push alerts 
 | Language      | TypeScript                                         |
 | Unit tests    | Vitest                                             |
 | Browser tests | Playwright                                         |
+| CI            | GitHub Actions                                     |
 | Styling       | CSS custom properties, one set of values per theme |
 | Charts        | Own SVG, no library                                |
 
