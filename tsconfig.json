@@ -10,7 +10,6 @@
 		"cloudflare.config.ts",
 		"prettier.config.js",
 		"eslint.config.js",
-		"playwright.config.ts",
-		".cloudflare/types"
+		"playwright.config.ts"
 	]
 }
