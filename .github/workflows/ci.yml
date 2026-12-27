@@ -36,9 +36,9 @@ jobs:
       - name: Types
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: npm run check
-      - name: Unit tests
+      - name: Unit tests and coverage
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
-        run: npm run test:unit -- --run
+        run: npm run test:coverage
 
   browser:
     name: Build and browser tests
