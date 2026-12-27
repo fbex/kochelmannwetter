@@ -164,10 +164,24 @@ export function toForecast(response: ForecastResponse): Forecast {
 	};
 }
 
+/** "am See" in "Kochel am See", "bei München" in "Haar bei München". */
+const NAME_ADDITION = /\s+(am|an|auf|bei|im|in|ob|vor)\s.*$/i;
+
+/**
+ * Finds places by name or postal code. The place data knows some places only
+ * by their short name, so a search without results is repeated without the addition.
+ */
 export async function searchPlaces(
 	query: string,
 	{ fetch = globalThis.fetch, signal }: { fetch?: Fetch; signal?: AbortSignal } = {}
 ): Promise<Place[]> {
+	const places = await requestPlaces(query, fetch, signal);
+	const shortName = query.replace(NAME_ADDITION, '');
+	if (places.length > 0 || shortName === query) return places;
+	return requestPlaces(shortName, fetch, signal);
+}
+
+async function requestPlaces(query: string, fetch: Fetch, signal?: AbortSignal): Promise<Place[]> {
 	const url = new URL(SEARCH_URL);
 	url.search = new URLSearchParams({ name: query, count: '6', language: 'de' }).toString();
 	const { results = [] } = await requestJson<SearchResponse>(url, fetch, signal);

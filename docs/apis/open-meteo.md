@@ -84,6 +84,7 @@ This happens quickly on cloud and CI servers, because many users share the same 
 
 - Finds place names and postal codes. The data comes from GeoNames.
 - Two characters return exact matches only, three or more also match prefixes.
+- Some places are only known by their short name: "Kochel am See" returns nothing, "Kochel" does. The adapter repeats an empty search without the addition.
 - Many places share a name, so the result list always shows `admin1` (the federal state) and `country`.
 - Looking up a place name from coordinates is not documented. The user's own location is therefore labelled "Mein Standort".
 

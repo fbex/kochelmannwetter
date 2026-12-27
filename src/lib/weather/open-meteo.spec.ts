@@ -89,6 +89,16 @@ describe('searchPlaces', () => {
 		});
 	});
 
+	it('tries the short name if the full name is unknown', async () => {
+		const fetch = vi
+			.fn<typeof globalThis.fetch>()
+			.mockResolvedValueOnce(Response.json({}))
+			.mockResolvedValueOnce(Response.json(placesResponse));
+		expect(await searchPlaces('Kochel am See', { fetch })).not.toHaveLength(0);
+		const names = fetch.mock.calls.map(([url]) => (url as URL).searchParams.get('name'));
+		expect(names).toEqual(['Kochel am See', 'Kochel']);
+	});
+
 	it('returns an empty list if nothing was found', async () => {
 		expect(await searchPlaces('xyz', { fetch: respondWith({}) })).toEqual([]);
 	});
