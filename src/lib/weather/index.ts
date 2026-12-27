@@ -3,5 +3,5 @@
  * new adapter and export it here under the same name.
  */
 export { fetchAlerts } from './bright-sky.ts';
-export { fetchForecast, searchPlaces } from './open-meteo.ts';
+export { fetchForecast, FORECAST_ORIGIN, searchPlaces } from './open-meteo.ts';
 export * from './types.ts';

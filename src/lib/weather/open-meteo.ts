@@ -3,7 +3,9 @@ import { conditionFromWmoCode } from './conditions.ts';
 import { request, roundCoordinate, type Fetch } from './http.ts';
 import { WeatherError, type Forecast, type Place } from './types.ts';
 
-const FORECAST_URL = 'https://api.open-meteo.com/v1/forecast';
+/** The page connects to this origin early, see src/hooks.server.ts. */
+export const FORECAST_ORIGIN = 'https://api.open-meteo.com';
+const FORECAST_URL = `${FORECAST_ORIGIN}/v1/forecast`;
 const SEARCH_URL = 'https://geocoding-api.open-meteo.com/v1/search';
 
 const CURRENT = [

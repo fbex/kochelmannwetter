@@ -6,7 +6,14 @@
 	let { label, onclose, children }: { label: string; onclose: () => void; children: Snippet } =
 		$props();
 
-	const openModal: Attachment<HTMLDialogElement> = (dialog) => dialog.showModal();
+	const openModal: Attachment<HTMLDialogElement> = (dialog) => {
+		const opener = document.activeElement;
+		dialog.showModal();
+		// The browser returns the focus only if the dialog is closed, not if it is removed.
+		return () => {
+			if (opener instanceof HTMLElement) opener.focus();
+		};
+	};
 </script>
 
 <!-- The backdrop belongs to the dialog element, so a click on it targets the dialog itself. -->

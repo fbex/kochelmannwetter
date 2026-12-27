@@ -46,9 +46,18 @@ flowchart LR
 
 - The slider on the temperature curve only changes the chosen moment. Text and sky follow from it.
 - The renderer draws clouds at a low resolution and rain, snow and grading on top at full resolution. It lowers the cloud resolution on slow devices.
+- Clouds are drawn 30 times per second, rain and snow at most 60 times. Clouds drift too slowly to show a difference, and displays with 120 Hz would otherwise cost battery for nothing.
+- The shaders compile in the background, so that text and controls do not wait for them. Until the first image is drawn, and whenever the browser takes the graphics context away, the CSS gradient is visible.
+- The lens pass darkens the sky behind the text. Text over the sky needs a contrast of 4.5:1, large text and icons 3:1. The hardest case is a partly cloudy sky at noon in light mode.
 - It stops when the sky is out of view, the tab is hidden or the user pauses it. With reduced motion enabled in the system, it starts paused.
 - Without WebGL 2, a gradient replaces the sky and everything else keeps working.
 - The sun position is calculated in the app, because sunrise and sunset times have no meaning during polar day and polar night.
+
+## Fast start
+
+- The styles are part of the page (`inlineStyleThreshold`), which saves a round trip before the first paint.
+- If a place is stored, a script in `src/app.html` connects to the forecast service while the app is still loading. `src/hooks.server.ts` inserts the address during the build, so that it stays in the adapter.
+- The font is not preloaded on purpose. It competes with the code on slow connections, and in a measurement on 2026-12-27 the weather appeared about 0.3 seconds later with it.
 
 ## Adapter rules
 
@@ -102,6 +111,7 @@ The new app replaces the old joke page. Its last version, including the retro th
 ## Privacy
 
 - The location is requested only after a click and is rounded before any request.
+- Without a stored place, the app does not connect to any weather service on its own.
 - The IP address and rounded coordinates are sent to Open-Meteo and Bright Sky. The footer says so.
 - Bright Sky is only asked for places in Germany or when the country is unknown.
 - Fonts are served by the app itself.
