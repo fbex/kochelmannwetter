@@ -35,24 +35,43 @@ const ATMOSPHERE_WIDTH = 192;
 /** Enough for a 5K display at its full resolution. */
 const MAX_PIXELS = 15_000_000;
 /** The clouds are soft. From this size on, more pixels make no visible difference. */
-const MAX_CLOUD_PIXELS = 3_200_000;
-/** Resolution relative to the display. Lowered step by step on slow devices. */
-const QUALITY = { start: 1, min: 0.5, step: 0.15 };
-/** Seconds per frame at which small steps would take too long, for example without a graphics card. */
+const MAX_CLOUD_PIXELS = 7_000_000;
+/**
+ * Resolution of the display and of the clouds, relative to the best one. Slow devices move down
+ * step by step. The clouds go first, because they cost the most and lose the least.
+ */
+const QUALITY = [
+	{ display: 1, clouds: 1 },
+	{ display: 1, clouds: 0.75 },
+	{ display: 1, clouds: 0.55 },
+	{ display: 0.75, clouds: 0.4 },
+	{ display: 0.5, clouds: 0.3 }
+];
+/** Median seconds per frame above which the sky gets coarser. */
+const SLOW_FRAME = 0.045;
+/** The same for going to the lowest quality at once, for example without a graphics card. */
 const VERY_SLOW_FRAME = 0.15;
-/** Each frame draws one of these pixels in every block of 2 × 2. */
+/** Frames that are measured before the quality changes. */
+const MEASURED_FRAMES = 24;
+/** Each frame draws one of these pixels in every block. The same size as BLOCK in common.glsl. */
+const BLOCK = 3;
 const JITTER = [
-	[0, 0],
 	[1, 1],
+	[0, 0],
+	[2, 2],
+	[2, 0],
+	[0, 2],
 	[1, 0],
-	[0, 1]
+	[1, 2],
+	[0, 1],
+	[2, 1]
 ];
 /** Frames until the clouds are free of noise. Drawn even while the sky is paused. */
-const SETTLE_FRAMES = 32;
+const SETTLE_FRAMES = 5 * JITTER.length;
 /** The same for devices that are too slow for motion. A little noise is better than a long wait. */
-const SLOW_SETTLE_FRAMES = 8;
+const SLOW_SETTLE_FRAMES = JITTER.length;
 /** Share of a new sample in the clouds. Less noise, but slower changes, the smaller it is. */
-const MIN_BLEND = 0.12;
+const MIN_BLEND = 0.2;
 /** Speed of the clouds in a light breeze, in heights of the cloud base per second. */
 const DRIFT_SPEED = 0.022;
 /** Clouds drift slowly, so a lower rate looks the same and saves most of the work. */
@@ -61,8 +80,6 @@ const CLOUD_INTERVAL = 1000 / 30;
 const FAST_INTERVAL = 1000 / 60;
 /** Milliseconds by which a frame may come early. Displays are never exact. */
 const TOLERANCE = 4;
-/** Average seconds per frame above which the cloud pass gets coarser. */
-const SLOW_FRAME = 0.04;
 
 interface Program {
 	program: WebGLProgram;
@@ -84,7 +101,7 @@ interface Resources {
 	noiseSlices: number;
 	noiseFramebuffer: WebGLFramebuffer;
 	atmosphere: Target;
-	/** The clouds of the current frame at half resolution. */
+	/** The clouds of the current frame at a third of the resolution. */
 	samples: Target;
 	/** Sharp clouds, collected over several frames. The first one is the latest. */
 	history: [Target, Target];
@@ -94,7 +111,7 @@ interface Resources {
  * Draws the sky in several passes: light in clear air, clouds, and everything that needs
  * the full resolution of the display on top.
  *
- * The clouds are the expensive part. Each frame draws only a quarter of their pixels, and the
+ * The clouds are the expensive part. Each frame draws only a ninth of their pixels, and the
  * accumulate pass moves the earlier ones along with the wind.
  *
  * The loop only runs while something moves and the canvas is visible.
@@ -127,8 +144,10 @@ export class SkyRenderer {
 	#lastFrame = 0;
 	#lastClouds = 0;
 	#frameRequest = 0;
-	#averageFrame = 0;
-	#quality = QUALITY.start;
+	/** Durations of the latest frames in seconds. */
+	#durations: number[] = [];
+	/** Index in QUALITY. */
+	#level = 0;
 	/** Counts the drawn cloud frames. */
 	#frameCount = 0;
 	/** Cloud frames since the history became useless. */
@@ -178,7 +197,7 @@ export class SkyRenderer {
 		this.#target = scene;
 		this.#ondrawn = ondrawn;
 		this.#tooSlow = isSoftware(gl);
-		if (this.#tooSlow) this.#quality = QUALITY.min;
+		if (this.#tooSlow) this.#level = QUALITY.length - 1;
 		if (this.#wide) gl.drawingBufferColorSpace = 'display-p3';
 		this.#compile();
 
@@ -237,6 +256,8 @@ export class SkyRenderer {
 
 	setPaused(paused: boolean): void {
 		this.#paused = paused;
+		// A paused sky has time for its best quality.
+		if (this.#level > 0 && !this.#tooSlow) this.#resize();
 		this.#wake();
 	}
 
@@ -407,17 +428,22 @@ export class SkyRenderer {
 		}
 	}
 
+	/**
+	 * The median ignores single long frames. They happen on fast devices as well, for example while
+	 * the page loads or the driver prepares the shaders.
+	 */
 	#adaptQuality(seconds: number): void {
-		// A single long pause says nothing about the graphics card.
-		this.#averageFrame += (Math.min(seconds, 0.5) - this.#averageFrame) * 0.05;
-		if (this.#averageFrame <= SLOW_FRAME) return;
-		if (this.#quality <= QUALITY.min) {
+		this.#durations.push(seconds);
+		if (this.#durations.length < MEASURED_FRAMES) return;
+		const median = this.#durations.sort((a, b) => a - b)[MEASURED_FRAMES / 2];
+		this.#durations = [];
+		if (median <= SLOW_FRAME) return;
+		const lowest = QUALITY.length - 1;
+		if (this.#level === lowest) {
 			this.#tooSlow = true;
 			return;
 		}
-		const step = seconds > VERY_SLOW_FRAME ? 1 : QUALITY.step;
-		this.#quality = Math.max(QUALITY.min, this.#quality - step);
-		this.#averageFrame = SLOW_FRAME / 2;
+		this.#level = median > VERY_SLOW_FRAME ? lowest : this.#level + 1;
 		this.#resize();
 	}
 
@@ -427,20 +453,18 @@ export class SkyRenderer {
 		const gl = this.#gl;
 		const { width, height } = this.#canvas.getBoundingClientRect();
 		const area = Math.max(1, width * height);
-		const quality = this.#quality;
-		const display = devicePixelRatio * quality;
-		const ratio = Math.min(display, Math.sqrt(MAX_PIXELS / area));
+		const quality = QUALITY[this.#paused && !this.#tooSlow ? 0 : this.#level];
+		const ratio = Math.min(devicePixelRatio, Math.sqrt(MAX_PIXELS / area)) * quality.display;
 		this.#canvas.width = Math.max(1, Math.round(width * ratio));
 		this.#canvas.height = Math.max(1, Math.round(height * ratio));
 
-		// The clouds cost the most and lose the least.
 		const cloudRatio =
-			Math.min(devicePixelRatio, Math.sqrt(MAX_CLOUD_PIXELS / area)) * quality ** 2;
-		const [halfWidth, halfHeight] = [width, height].map((side) =>
-			Math.max(4, Math.ceil((side * cloudRatio) / 2))
+			Math.min(devicePixelRatio, Math.sqrt(MAX_CLOUD_PIXELS / area)) * quality.clouds;
+		const [columns, rows] = [width, height].map((side) =>
+			Math.max(4, Math.ceil((side * cloudRatio) / BLOCK))
 		);
-		resizeTarget(gl, samples, halfWidth, halfHeight);
-		for (const target of history) resizeTarget(gl, target, halfWidth * 2, halfHeight * 2);
+		resizeTarget(gl, samples, columns, rows);
+		for (const target of history) resizeTarget(gl, target, columns * BLOCK, rows * BLOCK);
 		const atmosphereHeight = Math.max(8, Math.round((ATMOSPHERE_WIDTH * height) / (width || 1)));
 		resizeTarget(gl, atmosphere, ATMOSPHERE_WIDTH, atmosphereHeight);
 		// The new textures are empty.

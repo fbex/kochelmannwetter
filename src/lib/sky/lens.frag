@@ -5,19 +5,6 @@ out vec4 fragColor;
 uniform sampler2D uAtmosphere, uClouds;
 uniform float uTime, uSunHeight, uSunSide, uMoon, uRain, uSnow, uWind, uFlash, uDark, uWide;
 
-/** Built from four samples, so that enlarged clouds show no pixel grid. */
-vec4 smoothClouds(vec2 q) {
-	vec2 size = vec2(textureSize(uClouds, 0)), at = q * size - .5, f = fract(at);
-	at = floor(at);
-	vec2 f2 = f * f, f3 = f2 * f;
-	vec2 w0 = (1. - 3. * f + 3. * f2 - f3) / 6., w1 = (4. - 6. * f2 + 3. * f3) / 6.;
-	vec2 w3 = f3 / 6., w2 = 1. - w0 - w1 - w3, a = w0 + w1, b = w2 + w3;
-	vec2 pa = (at - .5 + w1 / a) / size, pb = (at + 1.5 + w3 / b) / size;
-	vec4 soft = (textureLod(uClouds, vec2(pa.x, pa.y), 0.) * a.x + textureLod(uClouds, vec2(pb.x, pa.y), 0.) * b.x) * a.y +
-							(textureLod(uClouds, vec2(pa.x, pb.y), 0.) * a.x + textureLod(uClouds, vec2(pb.x, pb.y), 0.) * b.x) * b.y;
-	// The difference to the plain sample is the detail that the smoothing removed.
-	return max(textureLod(uClouds, q, 0.) * 1.18 - soft * .18, 0.);
-}
 vec3 stars(vec3 ray, float pixel) {
 	vec2 at = ray.xy / ray.z;
 	vec3 sum = vec3(0.);
@@ -60,23 +47,26 @@ vec4 moon(vec3 ray, vec3 direction, float pixel) {
 	float ground = mix(1., .42, smoothstep(.36, .72, plains));
 	return vec4(vec3(1., .97, .9) * ground * (lit * 1.25 + .012), disc);
 }
-/** Everything behind the glass. A higher level is blurrier. */
-vec3 skyAt(vec2 q, float level) {
+/**
+ * Everything behind the glass. A higher level is blurrier. The sun itself comes separately,
+ * because it stays bright where the sky is darkened.
+ */
+vec3 skyAt(vec2 q, float level, out vec3 disc) {
 	vec3 ray = viewRay(q);
 	vec3 sun = sunDirection(uSunHeight, uSunSide);
 	vec3 color = textureLod(uAtmosphere, q, 0.).rgb;
-	vec4 clouds = level > 0. ? textureLod(uClouds, q, level) : smoothClouds(q);
+	vec4 clouds = level > 0. ? textureLod(uClouds, q, level) : clamp(sharp(uClouds, q), vec4(0.), vec4(1e4, 1e4, 1e4, 1.));
 	float pixel = 1. / min(uResolution.y, uResolution.x * 1.5);
 	float open = clouds.a * clouds.a;
 
 	float night = smoothstep(-.03, -.17, sun.y);
 	if (night > 0.) {
 		vec3 moonDirection = normalize(vec3(narrow(.34, .5), .66, 1.));
-		vec4 disc = moon(ray, moonDirection, pixel);
+		vec4 lit = moon(ray, moonDirection, pixel);
 		float full = .5 - .5 * cos(uMoon * 2. * PI), near = max(dot(ray, moonDirection), 0.);
 		if (level == 0.)
-			color += night * open * (1. - disc.a) * stars(ray, pixel) * smoothstep(.0, .3, ray.y);
-		color = mix(color, color * .3 + disc.rgb, disc.a * night);
+			color += night * open * (1. - lit.a) * stars(ray, pixel) * smoothstep(.0, .3, ray.y);
+		color = mix(color, color * .3 + lit.rgb, lit.a * night);
 		// Thin clouds around the moon shine as well.
 		vec3 halo = vec3(.5, .62, .9) * (pow(near, 900.) * .22 + pow(near, 90.) * .05) * full * night;
 		color += halo;
@@ -84,11 +74,12 @@ vec3 skyAt(vec2 q, float level) {
 	}
 	float near = max(dot(ray, sun), 0.);
 	float angle = acos(min(near, 1.));
-	float width = max(pixel, .0008);
-	float disc = smoothstep(.019 + width, .019 - width, length(ray.xy / ray.z - sun.xy / sun.z));
-	vec3 shine = vSunOnGround * (disc * 26. + exp(-angle * 40.) * 5. + exp(-angle * 9.) * .42);
+	// The glare is brightest at the edge of the disc, so that the edge dissolves in light.
+	float away = length(ray.xy / ray.z - sun.xy / sun.z) / .017;
+	float glare = 14. * smoothstep(1.25, .75, away) + 7. * exp(-max(away - .8, 0.) * 1.6) + .35 * exp(-away * .42);
 	// Behind thick clouds, the sun is only a bright spot.
-	color += shine * open;
+	disc = vSunOnGround * glare * open;
+	color += vSunOnGround * (exp(-angle * 40.) * 2. + exp(-angle * 9.) * .42) * open;
 	// The glow also lies in front of the clouds.
 	clouds.rgb += vSunOnGround * (exp(-angle * 22.) * .7 + exp(-angle * 7.) * .14) * (1. - clouds.a) * smoothstep(0., .5, clouds.a + .1);
 
@@ -156,19 +147,21 @@ void main() {
 		drop.z *= smoothstep(.02, .1, uRain);
 	}
 	// Wet glass blurs the sky a little, trails wipe it clear.
-	vec3 color = skyAt(q, smoothstep(0., .6, uRain) * 2.6 * (1. - trail));
+	vec3 disc, lensDisc;
+	vec3 color = skyAt(q, smoothstep(0., .6, uRain) * 2.6 * (1. - trail), disc);
 	if (drop.z > 0.) {
 		// A drop is a strong lens: it shows the sky upside down and small, bright at the bottom.
 		float l = min(length(drop.xy), 1.);
 		vec2 bend = drop.xy * (.35 + .65 * l * l);
 		vec2 from = q - bend * vec2(.2 * uResolution.y / uResolution.x, .3);
 		from.y = mix(from.y, .42, .35);
-		vec3 lens = skyAt(clamp(from, .01, .99), .8) * 1.12;
+		vec3 lens = skyAt(clamp(from, .01, .99), .8, lensDisc) * 1.12;
 		lens *= 1. - .62 * smoothstep(.55, 1., l) * smoothstep(-.7, .8, drop.y);
 		lens += lens * .5 * smoothstep(.75, .95, l) * smoothstep(-.2, -.9, drop.y);
 		float spark = smoothstep(.24, .1, length(drop.xy - vec2(-.3, .45)));
 		lens += spark * (.12 + luminance(lens) * .9);
-		color = mix(color, lens, drop.z);
+		color = mix(color, lens + lensDisc, drop.z);
+		disc *= 1. - drop.z;
 	}
 	// Falling rain in four layers, from near and blurry to far and fine.
 	if (uRain > .02) {
@@ -210,10 +203,9 @@ void main() {
 	scrim *= 1. - .85 * smoothstep(-.1, -.2, uSunHeight);
 	// They take on the colour of the clear sky, otherwise white clouds would look dirty.
 	vec3 zenith = textureLod(uAtmosphere, vec2(.5, .98), 0.).rgb;
-	// Only the disc of the sun stays as bright as it is.
-	float light = luminance(color);
-	float dimmed = 1. / (1. + light * (1. - smoothstep(10., 20., light)) * scrim * 8.);
+	float dimmed = 1. / (1. + luminance(color) * scrim * 8.);
 	color *= dimmed * mix(vec3(1.), zenith / max(luminance(zenith), .0001), (1. - dimmed) * .42);
+	color += disc;
 	color *= mix(1., .8, uDark);
 
 	// Very bright light turns white, on film as in the eye.

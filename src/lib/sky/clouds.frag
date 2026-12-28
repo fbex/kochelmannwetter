@@ -1,4 +1,4 @@
-// Second pass: marches through the clouds. Each frame draws every second pixel per axis at a
+// Second pass: marches through the clouds. Each frame draws every third pixel per axis at a
 // different offset, the accumulate pass collects them. Stores the light of the clouds (rgb) and
 // how much of the sky shines through (a).
 flat in vec3 vSunOnClouds;
@@ -27,8 +27,8 @@ float density(vec3 p, bool detailed, float lod) {
 	float d = remap(shape, 1. - cover, 1., 0., 1.);
 	if (d <= 0. || !detailed)
 		return max(d, 0.) * 1.5;
-	float fine = textureLod(uNoise, q * vec3(.93) + vec3(uTime * .003, -uTime * .005, 0.), lod + .4).g;
-	float finer = textureLod(uNoise, q.zxy * 2.9, lod + 1.7).g;
+	float fine = textureLod(uNoise, q * vec3(.93) + vec3(uTime * .003, -uTime * .005, 0.), lod).g;
+	float finer = textureLod(uNoise, q.zxy * 2.9, lod + .8).g;
 	fine = smoothstep(.18, .8, fine * .72 + finer * .28);
 	d += .07 - mix(1. - fine, fine, smoothstep(.3, 0., y) * .8) * mix(.62, .28, smoothstep(.1, .7, d));
 	return max(d, 0.) * 3.4;
@@ -37,7 +37,7 @@ float henyeyGreenstein(float cosine, float g) {
 	return (1. - g * g) / pow(1. + g * g - 2. * g * cosine, 1.5) / (4. * PI);
 }
 void main() {
-	vec2 pixel = (floor(gl_FragCoord.xy) * 2. + uJitter + .5) / (uResolution);
+	vec2 pixel = (floor(gl_FragCoord.xy) * BLOCK + uJitter + .5) / (uResolution);
 	vec3 ray = viewRay(pixel);
 	vec3 sun = sunDirection(uSunHeight, uSunSide);
 	vec3 sky = textureLod(uAtmosphere, pixel, 0.).rgb;
