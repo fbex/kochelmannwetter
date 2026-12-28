@@ -24,7 +24,9 @@ export default defineConfig({
 				'src/lib/{format,weather}/**/*.ts',
 				'src/lib/sky/{lightning,scene}.ts',
 				'src/lib/retro/{dither,mood}.ts',
-				'src/lib/radar/scale.ts'
+				'src/lib/radar/scale.ts',
+				'src/lib/components/moment.ts',
+				'src/lib/state/view.svelte.ts'
 			],
 			exclude: ['**/*.spec.ts'],
 			reporter: ['text', 'html'],

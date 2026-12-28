@@ -1,5 +1,6 @@
 /** German descriptions of the weather. */
 import type {
+	AlertResult,
 	Condition,
 	Place,
 	Pollen,
@@ -122,6 +123,17 @@ export const formatAlertEvent = (event: string): string =>
 	);
 const LOWER_CASE_WORDS = new Set(['UND', 'MIT', 'VOR', 'DURCH', 'BIS', 'ODER', 'IN', 'ÜBER']);
 
+/** For example "Sturmböen ab morgen, 03:00 Uhr (+1)". Null without alerts. */
+export function describeAlerts(
+	alerts: WeatherAlert[],
+	now: number,
+	timeZone: string
+): string | null {
+	if (alerts.length === 0) return null;
+	const first = `${formatAlertEvent(alerts[0].event)} ${describeAlertPeriod(alerts[0], now, timeZone)}`;
+	return alerts.length > 1 ? `${first} (+${alerts.length - 1})` : first;
+}
+
 export const SEVERITY_LABELS: Record<WeatherAlert['severity'], string> = {
 	minor: 'Wetterwarnung',
 	moderate: 'Markantes Wetter',
@@ -135,6 +147,35 @@ export const ERROR_MESSAGES: Record<WeatherErrorReason, string> = {
 	network: 'Keine Verbindung zum Wetterdienst. Prüfe deine Internetverbindung.',
 	service: 'Der Wetterdienst antwortet gerade nicht richtig. Versuche es gleich noch einmal.'
 };
+
+/** What is missing or old while the app shows a forecast. */
+export function describeProblems({
+	saved,
+	alerts,
+	error
+}: {
+	/** The forecast comes from an earlier visit and is not confirmed yet. */
+	saved: boolean;
+	/** Null while loading. */
+	alerts: AlertResult | null;
+	/** Why the last update failed. */
+	error: WeatherErrorReason | null;
+}): { text: string; urgent: boolean }[] {
+	const problems: { text: string; urgent: boolean }[] = [];
+	if (alerts?.status === 'unavailable')
+		problems.push({ text: 'Amtliche Warnungen sind gerade nicht abrufbar.', urgent: false });
+	else if (saved && !alerts)
+		problems.push({ text: 'Amtliche Warnungen werden abgerufen …', urgent: false });
+	if (error)
+		problems.push({
+			text:
+				error === 'network'
+					? 'Keine Verbindung. Du siehst die letzte Vorhersage.'
+					: 'Die Aktualisierung hat nicht geklappt. Du siehst die letzte Vorhersage.',
+			urgent: true
+		});
+	return problems;
+}
 
 export const describePlace = (place: Place): string =>
 	[place.region, place.country].filter((part) => part && part !== place.name).join(', ');

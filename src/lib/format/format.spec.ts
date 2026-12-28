@@ -3,8 +3,10 @@ import {
 	describeAge,
 	describeAirQuality,
 	describeAlertPeriod,
+	describeAlerts,
 	describeOutlook,
 	describePollen,
+	describeProblems,
 	describeRadarOutlook,
 	describeRate,
 	formatAlertEvent
@@ -97,6 +99,43 @@ describe('descriptions', () => {
 		expect(formatAlertEvent('SCHWERES GEWITTER mit ORKANBÖEN')).toBe(
 			'Schweres Gewitter mit Orkanböen'
 		);
+	});
+
+	it('sums up all alerts', () => {
+		const alert = {
+			id: '1',
+			severity: 'moderate' as const,
+			event: 'STURMBÖEN',
+			headline: '',
+			description: '',
+			instruction: null,
+			onset: Date.parse('2026-12-28T02:00:00Z'),
+			expires: null
+		};
+		expect(describeAlerts([], now, BERLIN)).toBeNull();
+		expect(describeAlerts([alert], now, BERLIN)).toBe('Sturmböen ab morgen, 03:00 Uhr');
+		expect(describeAlerts([alert, alert], now, BERLIN)).toBe('Sturmböen ab morgen, 03:00 Uhr (+1)');
+	});
+
+	it('mentions what is missing or old', () => {
+		const texts = (problems: Parameters<typeof describeProblems>[0]) =>
+			describeProblems(problems).map(({ text }) => text);
+		const alerts = { status: 'ok' as const, alerts: [] };
+		expect(texts({ saved: false, alerts, error: null })).toEqual([]);
+		expect(texts({ saved: false, alerts: null, error: null })).toEqual([]);
+		expect(texts({ saved: true, alerts: null, error: null })).toEqual([
+			'Amtliche Warnungen werden abgerufen …'
+		]);
+		expect(texts({ saved: true, alerts: { status: 'unavailable' }, error: 'network' })).toEqual([
+			'Amtliche Warnungen sind gerade nicht abrufbar.',
+			'Keine Verbindung. Du siehst die letzte Vorhersage.'
+		]);
+		expect(describeProblems({ saved: false, alerts, error: 'service' })).toEqual([
+			{
+				text: 'Die Aktualisierung hat nicht geklappt. Du siehst die letzte Vorhersage.',
+				urgent: true
+			}
+		]);
 	});
 
 	it('tells how long it stays dry or wet', () => {
