@@ -12,8 +12,9 @@
 			} catch {}
 			// Connects to the forecast service while the app is still loading. Only with a stored
 			// place: without one, nothing may be sent before the user has chosen something.
+			// The legal pages show no weather, so they connect to nobody.
 			try {
-				if (localStorage.getItem('kochelmannwetter:selected')) {
+				if (location.pathname === '/' && localStorage.getItem('kochelmannwetter:selected')) {
 					const link = document.createElement('link');
 					link.rel = 'preconnect';
 					link.crossOrigin = 'anonymous';

@@ -6,6 +6,7 @@
 	import Facts from '#lib/components/Facts.svelte';
 	import Horizon from '#lib/components/Horizon.svelte';
 	import Icon from '#lib/components/Icon.svelte';
+	import LegalLinks from '#lib/components/LegalLinks.svelte';
 	import PlaceTabs from '#lib/components/PlaceTabs.svelte';
 	import SearchDialog from '#lib/components/SearchDialog.svelte';
 	import Sky from '#lib/components/Sky.svelte';
@@ -247,10 +248,13 @@
 </main>
 
 <footer class="page-width">
-	Wetterdaten: <a href="https://open-meteo.com/">Open-Meteo</a> (CC BY 4.0). Warnungen:
-	<a href="https://www.dwd.de/">Deutscher Wetterdienst</a> über
-	<a href="https://brightsky.dev/">Bright Sky</a>. Deine IP-Adresse und der gerundete Ort gehen
-	direkt an diese Dienste.
+	<p>
+		Wetterdaten: <a href="https://open-meteo.com/">Open-Meteo</a> (CC BY 4.0). Warnungen:
+		<a href="https://www.dwd.de/">Deutscher Wetterdienst</a> über
+		<a href="https://brightsky.dev/">Bright Sky</a>. Deine IP-Adresse und der gerundete Ort gehen
+		direkt an diese Dienste.
+	</p>
+	<LegalLinks />
 </footer>
 
 {#if openDialog === 'search'}
@@ -375,9 +379,18 @@
 	}
 
 	footer {
+		display: flex;
+		flex-wrap: wrap;
+		justify-content: space-between;
+		gap: 6px 48px;
 		padding-block: 16px 34px;
 		color: var(--text-soft);
 		font-size: 14px;
+	}
+
+	footer p {
+		max-width: 52em;
+		margin: 0;
 	}
 
 	@media (max-width: 780px) {

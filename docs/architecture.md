@@ -24,7 +24,9 @@ flowchart LR
 
 | Path                        | Purpose                                                                         |
 | --------------------------- | ------------------------------------------------------------------------------- |
-| `src/routes/+page.svelte`   | The only page. Connects state, sky and components                               |
+| `src/routes/+page.svelte`   | The app. Connects state, sky and components                                     |
+| `src/routes/(legal)/`       | Impressum and privacy policy, plain documents without JavaScript                |
+| `src/env.ts`                | Build variables: the operator's name, address and contact                       |
 | `src/lib/weather/`          | Weather adapter, data model and calculations without browser objects            |
 | `src/lib/weather/fixtures/` | Recorded API responses for the tests                                            |
 | `src/lib/sky/`              | Rendered sky: WebGL renderer, its shaders and the mapping from weather to scene |
@@ -135,4 +137,8 @@ The new app replaces the old joke page. Its last version, including the retro th
 - The IP address and rounded coordinates are sent to Open-Meteo and Bright Sky. The footer says so.
 - Bright Sky is only asked for places in Germany or when the country is unknown.
 - Fonts are served by the app itself.
-- No tracking, no cookies, no accounts.
+- No tracking, no accounts. The only cookie comes from Cloudflare's [bot check](deployment.md#bot-check) in front of the legal pages.
+
+The page `/datenschutz` tells users the same in German. It describes what the code does, so change it in the same pull request whenever the app stores or sends something new, uses another service or moves to another host. What it says about the services comes from their own policies, read on 2026-12-27: [Cloudflare](https://www.cloudflare.com/privacypolicy/), [Open-Meteo](https://open-meteo.com/en/terms), [Bright Sky](https://brightsky.dev/privacy/).
+
+The operator's name, address and contact are [build variables](deployment.md#operator-details) and never part of the repository. If one is missing, the page says so instead of looking complete.
