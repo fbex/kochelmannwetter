@@ -128,7 +128,7 @@ void main() {
 	float scrim = smoothstep(1., .34, length((q - vec2(.05, .76)) * vec2(min(uResolution.x / uResolution.y, 1.1), 1.)));
 	scrim = max(scrim, smoothstep(.62, 1., q.y) * .9);
 	float luminance = dot(c, vec3(.3, .6, .1));
-	c *= .92 / (1. + luminance * (scrim * 6.2 + .06));
+	c *= .92 / (1. + luminance * (scrim * 7. + .06));
 	c = max(mix(vec3(dot(c, vec3(.3, .6, .1))), c, 1.32), 0.);
 	// Dimmed in dark mode, then tone mapping, gamma and film grain.
 	c *= mix(1., .72, uDark);
