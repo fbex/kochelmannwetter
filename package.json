@@ -2,6 +2,7 @@
 	"name": "kochelmannwetter",
 	"version": "0.1.0",
 	"private": true,
+	"license": "MIT",
 	"type": "module",
 	"imports": {
 		"#lib": "./src/lib/index.js",
