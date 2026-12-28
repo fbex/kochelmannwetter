@@ -5,30 +5,41 @@
 
 	let { condition }: { condition: Condition } = $props();
 
-	const CLOUD = 'M7 16.5h10a3.8 3.8 0 0 0 .5-7.55A5.3 5.3 0 0 0 7.2 9.3 3.6 3.6 0 0 0 7 16.5z';
+	const CLOUD = 'M9.2 21.5a5 5 0 0 1-.6-9.96A7.2 7.2 0 0 1 22.3 12.6a4.5 4.5 0 0 1-.6 8.9z';
+	const wet = $derived(condition === 'thunderstorm' || isRain(condition) || isSnow(condition));
+	/** Heavier weather has a darker cloud and more drops. */
+	const heavy = $derived(['heavy-rain', 'heavy-snow', 'thunderstorm'].includes(condition));
+	const light = $derived(['drizzle', 'light-rain', 'light-snow'].includes(condition));
+	const columns = $derived(light ? [12, 18] : [9.5, 15, 20.5]);
 </script>
 
-<svg viewBox="0 0 24 24" role="img" aria-label={describeCondition(condition)}>
+<svg viewBox="0 0 30 30" role="img" aria-label={describeCondition(condition)}>
 	{#if condition === 'clear'}
-		<circle cx="12" cy="12" r="4" />
+		<circle class="sun" cx="15" cy="15" r="6.2" />
 		<path
-			d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6L7 7M17 17l1.4 1.4M18.4 5.6L17 7M7 17l-1.4 1.4"
+			class="rays"
+			d="M15 2.5v2.6M15 24.9v2.6M2.5 15h2.6M24.9 15h2.6M6.2 6.2L8 8M22 22l1.8 1.8M23.8 6.2L22 8M8 22l-1.8 1.8"
 		/>
-	{:else if condition === 'mostly-clear' || condition === 'partly-cloudy'}
-		<path d="M8 6.2A4 4 0 0 1 15 5M4 10l-1.5-.3M6 5.5L5 4.3M11 3V1.6" />
-		<path d={CLOUD} transform="translate(1 2.5)" />
-	{:else if condition === 'overcast'}
-		<path d={CLOUD} />
+	{:else if condition === 'mostly-clear'}
+		<circle class="sun" cx="13.5" cy="13" r="8" />
+		<path class="cloud" d={CLOUD} transform="translate(11.5 11.5) scale(.68)" />
+	{:else if condition === 'partly-cloudy'}
+		<circle class="sun" cx="20" cy="10.5" r="6" />
+		<path class="cloud" d={CLOUD} transform="translate(-1.5 3)" />
 	{:else if condition === 'fog'}
-		<path d="M4 8h13M7 12h13M4 16h12" />
+		<path class="mist" d="M6 9.5h15M9.5 15H25M5 20.5h14" />
 	{:else}
-		<path d={CLOUD} transform="translate(0 -2)" />
+		<path class={['cloud', { heavy }]} d={CLOUD} transform="translate(0 {wet ? -3.5 : 1})" />
 		{#if condition === 'thunderstorm'}
-			<path class="lightning" d="M13 13.5l-3 4h4l-2.5 4.5" />
+			<path class="lightning" d="M16.2 14.5l-5 7h3.6l-1.6 6 6.3-8h-3.8l2.4-5z" />
 		{:else if isSnow(condition)}
-			<path class="snow" d="M8.5 18.5h0M12.5 21h0M16.5 18.5h0" />
-		{:else if isRain(condition)}
-			<path class="rain" d="M9 18l-1 3M13 18l-1 3M17 18l-1 3" />
+			{#each columns as x, i (x)}
+				<circle class="snow" cx={x} cy={i % 2 ? 26 : 22.6} r="1.5" />
+			{/each}
+		{:else if wet}
+			{#each columns as x (x)}
+				<path class="rain" d="M{x + 0.6} 21.6l-1.4 {light ? 3 : 4.8}" />
+			{/each}
 		{/if}
 	{/if}
 </svg>
@@ -36,25 +47,52 @@
 <style>
 	svg {
 		flex: none;
-		width: 22px;
-		height: 22px;
+		width: 30px;
+		height: 30px;
 		fill: none;
-		stroke: currentColor;
-		stroke-width: 1.7;
 		stroke-linecap: round;
 		stroke-linejoin: round;
 	}
 
-	.rain,
-	.snow {
-		stroke: var(--rain);
+	.sun {
+		fill: var(--sun);
 	}
 
-	.snow {
+	.rays {
+		stroke: var(--sun);
+		stroke-width: 2;
+	}
+
+	/* The outline separates the cloud from the sun behind it. */
+	.cloud {
+		fill: var(--cloud);
+		stroke: var(--background);
+		stroke-width: 1.6;
+		paint-order: stroke;
+	}
+
+	.cloud.heavy {
+		fill: var(--cloud-heavy);
+	}
+
+	.mist {
+		stroke: var(--cloud);
 		stroke-width: 2.6;
 	}
 
+	.rain {
+		stroke: var(--rain);
+		stroke-width: 2;
+	}
+
+	.snow {
+		fill: var(--rain);
+	}
+
 	.lightning {
-		stroke: var(--warning);
+		fill: var(--sun);
+		stroke: var(--background);
+		stroke-width: 1.6;
+		paint-order: stroke;
 	}
 </style>

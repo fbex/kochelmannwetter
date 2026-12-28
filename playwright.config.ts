@@ -15,10 +15,10 @@ export default defineConfig({
 		baseURL: 'http://localhost:4173',
 		locale: 'de-DE',
 		timezoneId: 'Europe/Berlin',
-		trace: 'on-first-retry',
-		// The moving sky keeps a machine without a graphics card so busy that tests time out.
-		// With reduced motion the app draws it once and then only when something changes.
+		// The sky stands still. Without a graphics card, the processor draws it, and the constant
+		// load once delayed the page for so long that tests failed on slow machines.
 		contextOptions: { reducedMotion: 'reduce' },
+		trace: 'on-first-retry',
 		// Only the offline tests need it. Elsewhere every page load would fill its cache.
 		serviceWorkers: 'block',
 		// Set this where a browser is already installed. Playwright uses its own by default.

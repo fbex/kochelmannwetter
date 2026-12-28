@@ -30,8 +30,12 @@ describe('sceneFrom', () => {
 		expect(scene.rain).toBe(0);
 	});
 
-	it('puts the sun on the left in the morning and below the horizon at night', () => {
-		expect(sceneFrom(sample, { elevation: 5, hoursFromNoon: -4 }).sunSide).toBeLessThan(0);
+	it('moves the sun from left to right and below the horizon at night', () => {
+		const [morning, evening] = [-6, 6].map(
+			(hoursFromNoon) => sceneFrom(sample, { elevation: 5, hoursFromNoon }).sunSide
+		);
+		expect(morning).toBeLessThan(0.1);
+		expect(evening).toBeGreaterThan(0.6);
 		expect(sceneFrom(sample, { elevation: -30, hoursFromNoon: 10 }).sunHeight).toBeLessThan(-0.3);
 	});
 });

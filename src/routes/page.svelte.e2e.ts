@@ -84,6 +84,39 @@ test('offers another try when the forecast fails', async ({ page }) => {
 	await expect(page.getByRole('paragraph').filter({ hasText: /^Jetzt$/ })).toBeVisible();
 });
 
+test('links the legal pages and leads back to the weather', async ({ page }) => {
+	for (const name of ['Impressum', 'Datenschutz']) {
+		await page.getByRole('link', { name, exact: true }).click();
+		await expect(page.getByRole('heading', { level: 1, name })).toBeVisible();
+		await expect(page).toHaveTitle(`${name} · Kochelmannwetter`);
+		await page.getByRole('link', { name: 'Zurück zum Wetter' }).click();
+		await expect(page.getByRole('heading', { name: 'Welches Wetter' })).toBeVisible();
+	}
+});
+
+test('keeps the details of the operator out of search engines', async ({ request }) => {
+	for (const path of ['/impressum', '/datenschutz', '/impressum/__data.json']) {
+		const response = await request.get(path);
+		expect(response.ok()).toBe(true);
+		expect(response.headers()['x-robots-tag']).toBe('noindex');
+	}
+});
+
+test('keeps the chosen theme on the legal pages', async ({ page }) => {
+	await page.getByRole('button', { name: 'Dunkles Design' }).click();
+	await page.getByRole('link', { name: 'Impressum' }).click();
+	await expect(page.getByRole('heading', { level: 1, name: 'Impressum' })).toBeVisible();
+	await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+});
+
+test('says so when the details of the operator are missing', async ({ page }) => {
+	test.skip(!!process.env.LEGAL_NAME, 'This build knows the operator');
+	for (const path of ['/impressum', '/datenschutz']) {
+		await page.goto(path);
+		await expect(page.getByText('Diese Angaben sind unvollständig.')).toBeVisible();
+	}
+});
+
 test('uses the location of the device', async ({ page, context }) => {
 	await context.grantPermissions(['geolocation']);
 	await context.setGeolocation({ latitude: 48.13743, longitude: 11.57549 });
@@ -152,4 +185,6 @@ test('connects early only for visitors who have chosen a place', async ({ page }
 	await expect(page).toHaveTitle('München · Kochelmannwetter');
 	await page.reload();
 	await expect(preconnect).toHaveAttribute('href', 'https://api.open-meteo.com');
+	await page.goto('/datenschutz');
+	await expect(preconnect).toHaveCount(0);
 });

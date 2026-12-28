@@ -6,6 +6,7 @@
 	import Facts from '#lib/components/Facts.svelte';
 	import Horizon from '#lib/components/Horizon.svelte';
 	import Icon from '#lib/components/Icon.svelte';
+	import LegalLinks from '#lib/components/LegalLinks.svelte';
 	import PlaceTabs from '#lib/components/PlaceTabs.svelte';
 	import SearchDialog from '#lib/components/SearchDialog.svelte';
 	import Sky from '#lib/components/Sky.svelte';
@@ -264,10 +265,13 @@
 </main>
 
 <footer class="page-width">
-	Wetterdaten: <a href="https://open-meteo.com/">Open-Meteo</a> (CC BY 4.0). Warnungen:
-	<a href="https://www.dwd.de/">Deutscher Wetterdienst</a> über
-	<a href="https://brightsky.dev/">Bright Sky</a>. Deine IP-Adresse und der gerundete Ort gehen
-	direkt an diese Dienste.
+	<p>
+		Wetterdaten: <a href="https://open-meteo.com/">Open-Meteo</a> (CC BY 4.0). Warnungen:
+		<a href="https://www.dwd.de/">Deutscher Wetterdienst</a> über
+		<a href="https://brightsky.dev/">Bright Sky</a>. Deine IP-Adresse und der gerundete Ort gehen
+		direkt an diese Dienste.
+	</p>
+	<LegalLinks />
 </footer>
 
 {#if openDialog === 'search'}
@@ -285,9 +289,9 @@
 	.hero {
 		position: relative;
 		isolation: isolate;
-		height: clamp(640px, 100svh, 900px);
+		height: clamp(640px, 100svh, 1400px);
 		overflow: hidden;
-		background: linear-gradient(#22344c, #7d8ea3);
+		background: linear-gradient(#1f3a63, #6f8db3);
 		color: #fff;
 	}
 
@@ -307,43 +311,60 @@
 	}
 
 	.now {
-		padding-top: clamp(14px, 4.5vh, 52px);
-		text-shadow: 0 1px 24px #0006;
+		padding-top: clamp(14px, 5vh, 88px);
+		text-shadow: 0 1px 24px #0005;
 	}
 
 	.when {
 		margin: 0;
 		font-size: 17px;
-		font-weight: 600;
+		font-weight: 550;
 	}
 
 	.age {
 		font-weight: 400;
 	}
 
+	/* Large and light. The strokes stay as strong as those of the sentence below. */
 	.temperature {
-		margin: 0 0 0 -0.045em;
-		font-size: clamp(136px, 25vh, 232px);
-		font-stretch: 88%;
-		font-weight: 500;
-		line-height: 0.86;
-		letter-spacing: -0.055em;
+		margin: 0 0 0 -0.055em;
+		font-size: clamp(144px, 27vh, 340px);
+		font-weight: 300;
+		line-height: 0.94;
+		letter-spacing: -0.065em;
 	}
 
 	.outlook {
 		max-width: 15em;
-		margin: 18px 0 0;
-		font-size: clamp(25px, 3.2vw, 38px);
-		font-weight: 600;
+		margin: 14px 0 0;
+		font-size: clamp(26px, 1.4vw + 20px, 52px);
+		font-weight: 500;
 		line-height: 1.12;
-		letter-spacing: -0.02em;
+		letter-spacing: -0.03em;
 		text-wrap: balance;
 	}
 
 	.details {
 		max-width: 34em;
-		margin: 8px 0 0;
+		margin: 10px 0 0;
 		font-size: 17px;
+	}
+
+	@media (prefers-reduced-motion: no-preference) {
+		.now > :global(*) {
+			animation: rise 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+		}
+
+		.now > :global(:nth-child(n + 4)) {
+			animation-delay: 0.08s;
+		}
+
+		@keyframes rise {
+			from {
+				opacity: 0;
+				translate: 0 14px;
+			}
+		}
 	}
 
 	.alert,
@@ -375,13 +396,22 @@
 		display: grid;
 		grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
 		gap: clamp(32px, 6vw, 88px);
-		padding-block: 34px 28px;
+		padding-block: 48px 36px;
 	}
 
 	footer {
+		display: flex;
+		flex-wrap: wrap;
+		justify-content: space-between;
+		gap: 6px 48px;
 		padding-block: 16px 34px;
 		color: var(--text-soft);
 		font-size: 14px;
+	}
+
+	footer p {
+		max-width: 52em;
+		margin: 0;
 	}
 
 	@media (max-width: 780px) {

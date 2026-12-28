@@ -25,9 +25,7 @@
 	const daylight = $derived(daylightKind(now, place.latitude));
 	/** Wind and humidity are measured, not forecast, so old values name their time. */
 	const age = $derived(
-		now - current.time > HOUR
-			? `, ${describeAge(current.time, now, forecast.utcOffsetSeconds)}`
-			: ''
+		now - current.time > HOUR ? describeAge(current.time, now, forecast.utcOffsetSeconds) : ''
 	);
 	const time = $derived((instant: number) => formatTime(instant, forecast.utcOffsetSeconds));
 
@@ -36,8 +34,13 @@
 		const progress = (now - day.sunrise) / (day.sunset - day.sunrise);
 		if (daylight !== 'normal' || !(progress > 0 && progress < 1)) return null;
 		const angle = Math.PI * (1 - progress);
-		return { x: 64 + 54 * Math.cos(angle), y: 64 - 54 * Math.sin(angle) };
+		return { x: 70 + 58 * Math.cos(angle), y: 70 - 58 * Math.sin(angle) };
 	});
+
+	/** One stroke for every ten degrees, longer ones for the main directions. */
+	const COMPASS = Array.from({ length: 36 }, (_, i) => i * 10);
+	/** The scale of the World Health Organization ends at 11 and more. */
+	const UV_MAX = 11;
 </script>
 
 <section>
@@ -56,41 +59,55 @@
 				<small>{formatDuration(day.sunset - day.sunrise)} Tageslicht</small>
 			{/if}
 		</div>
-		<svg viewBox="0 0 128 76" aria-hidden="true">
-			<path class="track" d="M10 64A54 54 0 0 1 118 64" />
-			<path class="ground" d="M0 64H128" />
+		<svg viewBox="0 0 140 84" aria-hidden="true">
+			<path class="track dotted" d="M12 70A58 58 0 0 1 128 70" />
+			<path class="ground" d="M0 70H140" />
 			{#if sun}
-				<path class="sun-path" d="M10 64A54 54 0 0 1 {sun.x} {sun.y}" />
-				<circle class="sun" cx={sun.x} cy={sun.y} r="8" />
+				<path class="sun-path" d="M12 70A58 58 0 0 1 {sun.x} {sun.y}" />
+				<circle class="halo" cx={sun.x} cy={sun.y} r="14" />
+				<circle class="sun" cx={sun.x} cy={sun.y} r="7" />
 			{/if}
 		</svg>
 	</div>
 	<div class="fact">
 		<div>
-			<h3>Wind{age}</h3>
+			<h3>Wind{age && `, ${age}`}</h3>
 			<p>
 				{formatNumber(current.windSpeed)} km/h aus {formatWindDirection(current.windDirection)}
 			</p>
 			<small>Böen bis {formatNumber(current.windGusts)} km/h</small>
 		</div>
-		<svg viewBox="0 0 128 76" aria-hidden="true">
-			<circle class="track" cx="90" cy="38" r="34" />
-			<path
-				class="arrow"
-				d="M90 60V18M82 27l8-10 8 10"
-				transform="rotate({current.windDirection + 180} 90 38)"
-			/>
+		<svg class="compass" viewBox="0 0 104 104" aria-hidden="true">
+			{#each COMPASS as angle (angle)}
+				<path
+					class={['tick', { main: angle % 90 === 0 }]}
+					d="M52 2v{angle % 90 === 0 ? 9 : 5}"
+					transform="rotate({angle} 52 52)"
+				/>
+			{/each}
+			<text x="52" y="24">N</text>
+			<g transform="rotate({current.windDirection + 180} 52 52)">
+				<path class="shaft" d="M52 84V34" />
+				<path class="arrow" d="M52 17l8.5 19-8.5-4.5-8.5 4.5z" />
+			</g>
 		</svg>
 	</div>
-	<div class="fact">
+	<div class="fact scales">
 		<div>
-			<h3>Luftfeuchte{age}</h3>
+			<h3>Luftfeuchte</h3>
 			<p>{formatPercent(current.humidity)}</p>
+			<div class="scale humidity" style:--value={current.humidity} aria-hidden="true"></div>
+			{#if age}<small>{age}</small>{/if}
 		</div>
 		{#if day.uvIndex !== null}
 			<div>
 				<h3>UV-Index heute</h3>
 				<p>{formatUvIndex(day.uvIndex)}</p>
+				<div
+					class="scale uv"
+					style:--value={Math.min(day.uvIndex / UV_MAX, 1)}
+					aria-hidden="true"
+				></div>
 			</div>
 		{/if}
 	</div>
@@ -99,10 +116,10 @@
 <style>
 	.fact {
 		display: grid;
-		grid-template-columns: minmax(0, 1fr) 128px;
+		grid-template-columns: minmax(0, 1fr) 140px;
 		align-items: center;
 		gap: 16px;
-		padding-block: 18px;
+		padding-block: 22px;
 	}
 
 	.fact + .fact {
@@ -113,55 +130,146 @@
 		padding-top: 6px;
 	}
 
+	.scales {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		align-items: start;
+		gap: 32px;
+	}
+
 	h3 {
 		margin: 0;
 		color: var(--text-soft);
 		font-size: 15px;
-		font-weight: 500;
+		font-weight: 450;
 	}
 
 	p {
 		margin: 2px 0 0;
-		font-size: 20px;
-		font-weight: 650;
+		font-size: 21px;
+		font-weight: 550;
 		line-height: 1.25;
-		letter-spacing: -0.01em;
+		letter-spacing: -0.02em;
 	}
 
 	small {
 		display: block;
+		margin-top: 2px;
 		color: var(--text-soft);
 		font-size: 14px;
 	}
 
 	svg {
-		width: 128px;
-		height: 76px;
+		justify-self: end;
+		width: 140px;
+		height: 84px;
 		overflow: visible;
 		fill: none;
 		stroke-width: 3;
+		stroke-linecap: round;
+	}
+
+	.compass {
+		width: 104px;
+		height: 104px;
 	}
 
 	.track {
-		stroke: var(--line);
+		stroke: var(--text-soft);
+		stroke-width: 2;
+	}
+
+	.dotted {
+		stroke-dasharray: 0 6.07;
 	}
 
 	.ground {
-		stroke: var(--text-soft);
-		stroke-width: 1;
+		stroke: var(--line);
+		stroke-width: 1.5;
 	}
 
 	.sun-path {
 		stroke: var(--sun);
 	}
 
-	.sun {
+	.sun,
+	.halo {
 		fill: var(--sun);
 	}
 
-	.arrow {
+	.halo {
+		opacity: 0.25;
+	}
+
+	.tick {
+		stroke: var(--text-soft);
+		stroke-width: 1.25;
+		opacity: 0.55;
+	}
+
+	.tick.main {
 		stroke: var(--text);
-		stroke-linecap: round;
+		stroke-width: 2;
+		opacity: 1;
+	}
+
+	text {
+		fill: var(--text-soft);
+		font-size: 11px;
+		font-weight: 600;
+		text-anchor: middle;
+	}
+
+	.shaft {
+		stroke: var(--text);
+		stroke-width: 2.5;
+	}
+
+	.arrow {
+		fill: var(--rain);
+		stroke: var(--background);
+		stroke-width: 3;
 		stroke-linejoin: round;
+		paint-order: stroke;
+	}
+
+	/* The marker stays inside the scale at both ends. */
+	.scale {
+		position: relative;
+		height: 6px;
+		margin-top: 14px;
+		border-radius: 3px;
+	}
+
+	.scale + small {
+		margin-top: 9px;
+	}
+
+	.scale::after {
+		content: '';
+		position: absolute;
+		top: 50%;
+		left: calc(6px + var(--value) * (100% - 12px));
+		width: 12px;
+		height: 12px;
+		border: 3px solid var(--text);
+		border-radius: 50%;
+		background: var(--background);
+		box-shadow: 0 0 0 2px var(--background);
+		translate: -50% -50%;
+	}
+
+	.humidity {
+		background: linear-gradient(90deg, var(--line), var(--rain));
+	}
+
+	.uv {
+		background: linear-gradient(
+			90deg in oklch,
+			oklch(0.76 0.17 148),
+			oklch(0.84 0.17 95) 35%,
+			oklch(0.72 0.19 50) 62%,
+			oklch(0.6 0.22 20) 80%,
+			oklch(0.55 0.21 310)
+		);
 	}
 </style>
