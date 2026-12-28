@@ -1,13 +1,15 @@
 import { isRain, isSnow } from '../weather/conditions.ts';
-import type { SunPosition } from '../weather/sun.ts';
+import { moonPhase, type SunPosition } from '../weather/sun.ts';
 import type { Sample } from '../weather/timeline.ts';
 
 /** Everything the renderer needs to know. All values are plain numbers, so they can be eased. */
 export interface Scene {
 	/** 0 at the horizon, about 0.8 for a high sun, negative at night. */
 	sunHeight: number;
-	/** Horizontal position of the sun, from -1 (left, morning) to 1 (right, evening). */
+	/** Horizontal position of the sun, from the left in the morning to the right in the evening. */
 	sunSide: number;
+	/** Phase of the moon: 0 and 1 are new moon, 0.5 is full moon. */
+	moon: number;
 	/** The following values range from 0 to 1. */
 	clouds: number;
 	rain: number;
@@ -25,6 +27,7 @@ const clamp = (value: number, min: number, max: number) => Math.min(max, Math.ma
 export const IDLE_SCENE: Scene = {
 	sunHeight: -0.05,
 	sunSide: 0.5,
+	moon: 0.5,
 	clouds: 0.45,
 	rain: 0,
 	snow: 0,
@@ -40,7 +43,8 @@ export function sceneFrom(sample: Sample, sun: SunPosition): Scene {
 	const wet = Math.max(rain, snow);
 	return {
 		sunHeight: clamp(Math.sin(sun.elevation * RAD) * 1.35, -0.6, 0.8),
-		sunSide: clamp(sun.hoursFromNoon / 7, -1.1, 1.1) * 0.8,
+		sunSide: 0.36 + clamp(sun.hoursFromNoon / 7, -1.1, 1.1) * 0.4, // the text covers the left
+		moon: moonPhase(sample.time),
 		// Rain from a clear sky would look wrong, even if the model reports few clouds.
 		clouds: wet > 0 ? Math.max(sample.clouds, 0.6 + 0.35 * wet) : sample.clouds,
 		rain,

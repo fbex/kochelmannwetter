@@ -1,17 +1,60 @@
+import accumulateSource from './accumulate.frag?raw';
+import atmosphereSource from './atmosphere.frag?raw';
 import cloudsSource from './clouds.frag?raw';
+import commonSource from './common.glsl?raw';
 import lensSource from './lens.frag?raw';
+import noiseSource from './noise.frag?raw';
 import type { Scene } from './scene.ts';
 
-const VERTEX_SOURCE = `#version 300 es
+/** Also calculates the colour of the sunlight. Once per corner instead of once per pixel. */
+const VERTEX_SOURCE = `${commonSource}
 in vec2 position;
+uniform float uSunHeight, uSunSide;
+flat out vec3 vSunOnClouds, vSunOnGround;
 void main() {
+	vec3 sun = sunDirection(uSunHeight, uSunSide);
+	vSunOnClouds = sunlightAt(vec3(0., GROUND + 4., 0.), normalize(sun + vec3(0., .012, 0.)));
+	vSunOnGround = sunlightAt(vec3(0., GROUND + 1., 0.), normalize(sun + vec3(0., .012, 0.)));
 	gl_Position = vec4(position, 0., 1.);
 }`;
 
-const NOISE_SIZE = 256;
-const MAX_PIXEL_RATIO = 1.75;
-/** Resolution of the cloud pass relative to CSS pixels. Lowered on slow devices. */
-const CLOUD_SCALE = { start: 0.42, min: 0.24, step: 0.06 };
+const SOURCES = {
+	noise: noiseSource,
+	atmosphere: commonSource + atmosphereSource,
+	clouds: commonSource + cloudsSource,
+	accumulate: commonSource + accumulateSource,
+	lens: commonSource + lensSource
+};
+type PassName = keyof typeof SOURCES;
+const PASS_NAMES = Object.keys(SOURCES) as PassName[];
+
+const NOISE_SIZE = 96;
+/** Slices of the noise per frame. All at once would block slow graphics cards. */
+const NOISE_BATCH = 12;
+const ATMOSPHERE_WIDTH = 192;
+/** Enough for a 5K display at its full resolution. */
+const MAX_PIXELS = 15_000_000;
+/** The clouds are soft. From this size on, more pixels make no visible difference. */
+const MAX_CLOUD_PIXELS = 3_200_000;
+/** Resolution relative to the display. Lowered step by step on slow devices. */
+const QUALITY = { start: 1, min: 0.5, step: 0.15 };
+/** Seconds per frame at which small steps would take too long, for example without a graphics card. */
+const VERY_SLOW_FRAME = 0.15;
+/** Each frame draws one of these pixels in every block of 2 × 2. */
+const JITTER = [
+	[0, 0],
+	[1, 1],
+	[1, 0],
+	[0, 1]
+];
+/** Frames until the clouds are free of noise. Drawn even while the sky is paused. */
+const SETTLE_FRAMES = 32;
+/** The same for devices that are too slow for motion. A little noise is better than a long wait. */
+const SLOW_SETTLE_FRAMES = 8;
+/** Share of a new sample in the clouds. Less noise, but slower changes, the smaller it is. */
+const MIN_BLEND = 0.12;
+/** Speed of the clouds in a light breeze, in heights of the cloud base per second. */
+const DRIFT_SPEED = 0.022;
 /** Clouds drift slowly, so a lower rate looks the same and saves most of the work. */
 const CLOUD_INTERVAL = 1000 / 30;
 /** Rain and snow fall fast. Displays with more than 60 Hz would only cost battery. */
@@ -26,18 +69,33 @@ interface Program {
 	uniform: (name: string) => WebGLUniformLocation | null;
 }
 
+interface Target {
+	texture: WebGLTexture;
+	framebuffer: WebGLFramebuffer;
+	width: number;
+	height: number;
+}
+
 /** Everything that lives on the graphics card and is lost with the context. */
 interface Resources {
-	clouds: Program;
-	lens: Program;
+	passes: Record<PassName, Program>;
 	noise: WebGLTexture;
-	sky: WebGLTexture;
-	framebuffer: WebGLFramebuffer;
+	/** Slices of the noise that are finished. */
+	noiseSlices: number;
+	noiseFramebuffer: WebGLFramebuffer;
+	atmosphere: Target;
+	/** The clouds of the current frame at half resolution. */
+	samples: Target;
+	/** Sharp clouds, collected over several frames. The first one is the latest. */
+	history: [Target, Target];
 }
 
 /**
- * Draws the sky in two passes. The clouds are expensive and soft, so they are
- * drawn small. Rain, snow and grading are drawn on top at full resolution.
+ * Draws the sky in several passes: light in clear air, clouds, and everything that needs
+ * the full resolution of the display on top.
+ *
+ * The clouds are the expensive part. Each frame draws only a quarter of their pixels, and the
+ * accumulate pass moves the earlier ones along with the wind.
  *
  * The loop only runs while something moves and the canvas is visible.
  */
@@ -60,15 +118,26 @@ export class SkyRenderer {
 	#target: Scene;
 	#dark = false;
 	#paused = false;
+	/** The device is too slow for motion. It gets a still image that follows the weather. */
+	#tooSlow: boolean;
 	#visible = true;
 
+	readonly #wide = matchMedia('(color-gamut: p3)').matches;
 	#time = 20;
 	#lastFrame = 0;
 	#lastClouds = 0;
 	#frameRequest = 0;
 	#averageFrame = 0;
-	#cloudScale = CLOUD_SCALE.start;
-	#cloudSize = [1, 1];
+	#quality = QUALITY.start;
+	/** Counts the drawn cloud frames. */
+	#frameCount = 0;
+	/** Cloud frames since the history became useless. */
+	#settled = 0;
+	/** Distance the clouds have travelled, and how much of it since the last cloud frame. */
+	#drift = 0;
+	#driftStep = 0;
+	/** Position of the sun for which the atmosphere is drawn. */
+	#drawnSun = '';
 
 	#flash = 0;
 	#nextFlash = 2;
@@ -88,7 +157,13 @@ export class SkyRenderer {
 			alpha: false,
 			powerPreference: 'low-power'
 		});
-		return gl && new SkyRenderer(canvas, gl, scene, ondrawn);
+		// Brightness beyond white has to survive until the last pass.
+		if (
+			!gl?.getExtension('EXT_color_buffer_float') &&
+			!gl?.getExtension('EXT_color_buffer_half_float')
+		)
+			return null;
+		return new SkyRenderer(canvas, gl, scene, ondrawn);
 	}
 
 	private constructor(
@@ -102,14 +177,21 @@ export class SkyRenderer {
 		this.#scene = { ...scene };
 		this.#target = scene;
 		this.#ondrawn = ondrawn;
+		this.#tooSlow = isSoftware(gl);
+		if (this.#tooSlow) this.#quality = QUALITY.min;
+		if (this.#wide) gl.drawingBufferColorSpace = 'display-p3';
 		this.#compile();
 
 		this.#resizeObserver = new ResizeObserver(() => {
-			if (!this.#resources) return;
+			const resources = this.#resources;
+			if (!resources) return;
 			this.#resize();
 			// A resize clears the canvas, so it is drawn again before the browser shows it.
-			this.#drawClouds(this.#resources);
-			this.#drawLens(this.#resources);
+			if (this.#drawn) {
+				this.#drawClouds(resources);
+				this.#drawLens(resources);
+			}
+			this.#wake();
 		});
 		this.#resizeObserver.observe(canvas);
 		this.#intersectionObserver = new IntersectionObserver(([entry]) => {
@@ -144,6 +226,7 @@ export class SkyRenderer {
 
 	setScene(scene: Scene): void {
 		this.#target = scene;
+		this.#settled = Math.min(this.#settled, 1);
 		this.#wake();
 	}
 
@@ -165,26 +248,30 @@ export class SkyRenderer {
 		const gl = this.#gl;
 		for (const { program } of this.#pending) gl.deleteProgram(program);
 		if (!this.#resources) return;
-		const { clouds, lens, noise, sky, framebuffer } = this.#resources;
-		gl.deleteProgram(clouds.program);
-		gl.deleteProgram(lens.program);
+		const { passes, noise, noiseFramebuffer, atmosphere, samples, history } = this.#resources;
+		for (const { program } of Object.values(passes)) gl.deleteProgram(program);
 		gl.deleteTexture(noise);
-		gl.deleteTexture(sky);
-		gl.deleteFramebuffer(framebuffer);
+		gl.deleteFramebuffer(noiseFramebuffer);
+		for (const { texture, framebuffer } of [atmosphere, samples, ...history]) {
+			gl.deleteTexture(texture);
+			gl.deleteFramebuffer(framebuffer);
+		}
 	}
 
 	/** Compiling can take long on phones. It runs in the background, #prepare fetches the result. */
 	#compile(): void {
-		this.#pending = [cloudsSource, lensSource].map((source) => startProgram(this.#gl, source));
+		this.#pending = PASS_NAMES.map((name) => startProgram(this.#gl, SOURCES[name]));
 	}
 
 	/** Returns null as long as nothing can be drawn. */
 	#prepare(): Resources | null {
-		if (this.#resources) return this.#resources;
+		if (this.#resources) return this.#fillNoise(this.#resources);
 		const gl = this.#gl;
 		if (this.#pending.length === 0 || !this.#pending.every((it) => isCompiled(gl, it))) return null;
 		try {
-			const [clouds, lens] = this.#pending.map((it) => finishProgram(gl, it));
+			const passes = Object.fromEntries(
+				PASS_NAMES.map((name, i) => [name, finishProgram(gl, this.#pending[i])])
+			) as Record<PassName, Program>;
 			this.#pending = [];
 
 			// One triangle that covers the whole canvas.
@@ -194,19 +281,43 @@ export class SkyRenderer {
 			gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
 
 			this.#resources = {
-				clouds,
-				lens,
+				passes,
 				noise: createNoise(gl),
-				sky: createTexture(gl, gl.LINEAR_MIPMAP_LINEAR, gl.CLAMP_TO_EDGE),
-				framebuffer: gl.createFramebuffer()
+				noiseSlices: 0,
+				noiseFramebuffer: gl.createFramebuffer(),
+				atmosphere: createTarget(gl),
+				samples: createTarget(gl),
+				history: [createTarget(gl), createTarget(gl)]
 			};
 			this.#resize();
-			return this.#resources;
+			return this.#fillNoise(this.#resources);
 		} catch (error) {
 			console.error(error);
 			this.#pending = [];
 			return null;
 		}
+	}
+
+	/** Draws the next slices of the noise. Returns null until it is complete. */
+	#fillNoise(resources: Resources): Resources | null {
+		if (resources.noiseSlices === NOISE_SIZE) return resources;
+		const gl = this.#gl;
+		const { noise, noiseFramebuffer, passes } = resources;
+		gl.bindFramebuffer(gl.FRAMEBUFFER, noiseFramebuffer);
+		const end = Math.min(NOISE_SIZE, resources.noiseSlices + NOISE_BATCH);
+		for (let slice = resources.noiseSlices; slice < end; slice++) {
+			gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, noise, 0, slice);
+			this.#pass(passes.noise, [NOISE_SIZE, NOISE_SIZE], { uSize: NOISE_SIZE, uSlice: slice });
+		}
+		resources.noiseSlices = end;
+		if (end < NOISE_SIZE) return null;
+		gl.bindTexture(gl.TEXTURE_3D, noise);
+		gl.generateMipmap(gl.TEXTURE_3D);
+		return resources;
+	}
+
+	get #still(): boolean {
+		return this.#paused || this.#tooSlow;
 	}
 
 	#wake(): void {
@@ -217,31 +328,34 @@ export class SkyRenderer {
 
 	#frame = (now: number): void => {
 		this.#frameRequest = 0;
+		const still = this.#still;
 		const resources = this.#prepare();
 		if (!resources) {
-			if (this.#pending.length > 0) this.#wake();
+			if (this.#pending.length > 0 || this.#resources) this.#wake();
 			return;
 		}
 
 		const falling = this.#scene.rain > 0.02 || this.#scene.snow > 0.02;
 		const interval = falling || this.#moving ? FAST_INTERVAL : CLOUD_INTERVAL;
-		if (!this.#paused && this.#drawn && now - this.#lastFrame < interval - TOLERANCE) {
+		if (!still && this.#drawn && now - this.#lastFrame < interval - TOLERANCE) {
 			this.#frameRequest = requestAnimationFrame(this.#frame);
 			return;
 		}
 
-		const seconds = Math.min(0.1, Math.max(0, now - this.#lastFrame) / 1000);
+		const seconds = Math.max(0, now - this.#lastFrame) / 1000;
+		const step = Math.min(0.1, seconds);
 		this.#lastFrame = now;
 
-		this.#moving = this.#ease(seconds);
-		if (this.#paused) {
+		this.#moving = this.#ease(step);
+		if (still) {
 			this.#flash = 0;
 		} else {
-			this.#time += seconds;
-			this.#updateLightning(seconds);
+			this.#time += step;
+			this.#driftStep += step * DRIFT_SPEED * this.#scene.wind;
+			this.#updateLightning(step);
 			this.#adaptQuality(seconds);
 		}
-		if (this.#paused || this.#moving || now - this.#lastClouds >= CLOUD_INTERVAL - TOLERANCE) {
+		if (still || this.#moving || now - this.#lastClouds >= CLOUD_INTERVAL - TOLERANCE) {
 			this.#drawClouds(resources);
 			this.#lastClouds = now;
 		}
@@ -249,14 +363,15 @@ export class SkyRenderer {
 		if (!this.#drawn) this.#ondrawn(true);
 		this.#drawn = true;
 
-		if (this.#visible && !document.hidden && !this.#paused) {
+		const settling = this.#settled < (this.#tooSlow ? SLOW_SETTLE_FRAMES : SETTLE_FRAMES);
+		if (this.#visible && !document.hidden && (!still || settling)) {
 			this.#frameRequest = requestAnimationFrame(this.#frame);
 		}
 	};
 
 	/** Moves the scene towards its target. Jumps there while paused. */
 	#ease(seconds: number): boolean {
-		if (this.#paused) {
+		if (this.#still) {
 			this.#scene = { ...this.#target };
 			return false;
 		}
@@ -293,93 +408,167 @@ export class SkyRenderer {
 	}
 
 	#adaptQuality(seconds: number): void {
-		this.#averageFrame += (seconds - this.#averageFrame) * 0.05;
-		if (this.#averageFrame > SLOW_FRAME && this.#cloudScale > CLOUD_SCALE.min) {
-			this.#cloudScale -= CLOUD_SCALE.step;
-			this.#averageFrame = SLOW_FRAME / 2;
-			this.#resize();
+		// A single long pause says nothing about the graphics card.
+		this.#averageFrame += (Math.min(seconds, 0.5) - this.#averageFrame) * 0.05;
+		if (this.#averageFrame <= SLOW_FRAME) return;
+		if (this.#quality <= QUALITY.min) {
+			this.#tooSlow = true;
+			return;
 		}
+		const step = seconds > VERY_SLOW_FRAME ? 1 : QUALITY.step;
+		this.#quality = Math.max(QUALITY.min, this.#quality - step);
+		this.#averageFrame = SLOW_FRAME / 2;
+		this.#resize();
 	}
 
 	#resize(): void {
 		if (!this.#resources) return;
-		const { sky, framebuffer } = this.#resources;
+		const { atmosphere, samples, history } = this.#resources;
 		const gl = this.#gl;
-		this.#lastClouds = 0; // the new texture is empty
 		const { width, height } = this.#canvas.getBoundingClientRect();
-		const pixelRatio = Math.min(devicePixelRatio, MAX_PIXEL_RATIO);
-		this.#canvas.width = Math.max(1, width * pixelRatio);
-		this.#canvas.height = Math.max(1, height * pixelRatio);
-		this.#cloudSize = [width, height].map((side) =>
-			Math.max(8, Math.round(side * this.#cloudScale))
+		const area = Math.max(1, width * height);
+		const quality = this.#quality;
+		const display = devicePixelRatio * quality;
+		const ratio = Math.min(display, Math.sqrt(MAX_PIXELS / area));
+		this.#canvas.width = Math.max(1, Math.round(width * ratio));
+		this.#canvas.height = Math.max(1, Math.round(height * ratio));
+
+		// The clouds cost the most and lose the least.
+		const cloudRatio =
+			Math.min(devicePixelRatio, Math.sqrt(MAX_CLOUD_PIXELS / area)) * quality ** 2;
+		const [halfWidth, halfHeight] = [width, height].map((side) =>
+			Math.max(4, Math.ceil((side * cloudRatio) / 2))
 		);
-		const [cloudWidth, cloudHeight] = this.#cloudSize;
-		gl.bindTexture(gl.TEXTURE_2D, sky);
-		gl.texImage2D(
-			gl.TEXTURE_2D,
-			0,
-			gl.RGBA8,
-			cloudWidth,
-			cloudHeight,
-			0,
-			gl.RGBA,
-			gl.UNSIGNED_BYTE,
-			null
-		);
-		gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer);
-		gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, sky, 0);
+		resizeTarget(gl, samples, halfWidth, halfHeight);
+		for (const target of history) resizeTarget(gl, target, halfWidth * 2, halfHeight * 2);
+		const atmosphereHeight = Math.max(8, Math.round((ATMOSPHERE_WIDTH * height) / (width || 1)));
+		resizeTarget(gl, atmosphere, ATMOSPHERE_WIDTH, atmosphereHeight);
+		// The new textures are empty.
+		this.#lastClouds = 0;
+		this.#settled = 0;
+		this.#drawnSun = '';
 	}
 
-	#drawClouds({ clouds, noise, sky, framebuffer }: Resources): void {
+	#drawAtmosphere({ passes, atmosphere }: Resources): void {
+		const { sunHeight, sunSide } = this.#scene;
+		const sun = `${sunHeight.toFixed(4)} ${sunSide.toFixed(4)}`;
+		if (sun === this.#drawnSun) return;
+		this.#drawnSun = sun;
+		this.#gl.bindFramebuffer(this.#gl.FRAMEBUFFER, atmosphere.framebuffer);
+		this.#pass(passes.atmosphere, [atmosphere.width, atmosphere.height], {
+			uSunHeight: sunHeight,
+			uSunSide: sunSide
+		});
+	}
+
+	#drawClouds(resources: Resources): void {
+		this.#drawAtmosphere(resources);
 		const gl = this.#gl;
 		const scene = this.#scene;
-		const [cloudWidth, cloudHeight] = this.#cloudSize;
+		const { passes, atmosphere, noise, samples, history } = resources;
+		const [previous, next] = history;
+		const jitter = JITTER[this.#frameCount % JITTER.length];
+		this.#drift += this.#driftStep;
 
-		gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer);
-		gl.bindTexture(gl.TEXTURE_2D, noise);
-		this.#pass(clouds, cloudWidth, cloudHeight, {
-			uTime: this.#time,
-			uSunHeight: scene.sunHeight,
-			uSunSide: scene.sunSide,
-			uClouds: scene.clouds,
-			uHaze: scene.haze,
-			uFlash: this.#flash,
-			uWind: scene.wind
+		gl.bindFramebuffer(gl.FRAMEBUFFER, samples.framebuffer);
+		this.#bind(passes.clouds, { uAtmosphere: atmosphere.texture });
+		gl.activeTexture(gl.TEXTURE1);
+		gl.bindTexture(gl.TEXTURE_3D, noise);
+		gl.uniform1i(passes.clouds.uniform('uNoise'), 1);
+		gl.activeTexture(gl.TEXTURE0);
+		this.#pass(
+			passes.clouds,
+			[samples.width, samples.height],
+			{
+				uJitter: jitter,
+				uTime: this.#time,
+				uFrame: this.#frameCount % 64,
+				uDrift: this.#drift,
+				uSunHeight: scene.sunHeight,
+				uSunSide: scene.sunSide,
+				uClouds: scene.clouds,
+				uHaze: scene.haze,
+				uFlash: this.#flash
+			},
+			[next.width, next.height]
+		);
+
+		gl.bindFramebuffer(gl.FRAMEBUFFER, next.framebuffer);
+		this.#bind(passes.accumulate, { uCurrent: samples.texture, uHistory: previous.texture });
+		this.#pass(passes.accumulate, [next.width, next.height], {
+			uJitter: jitter,
+			uDriftStep: this.#driftStep,
+			uBlend: Math.max(MIN_BLEND, 1 / (1 + Math.floor(this.#settled / JITTER.length)))
 		});
-		gl.bindTexture(gl.TEXTURE_2D, sky);
-		gl.generateMipmap(gl.TEXTURE_2D);
+		if (scene.rain > 0.02) {
+			// Blurred copies for the view through wet glass.
+			gl.bindTexture(gl.TEXTURE_2D, next.texture);
+			gl.generateMipmap(gl.TEXTURE_2D);
+		}
+
+		resources.history = [next, previous];
+		this.#driftStep = 0;
+		this.#frameCount++;
+		this.#settled++;
 	}
 
-	#drawLens({ lens, sky }: Resources): void {
+	#drawLens({ passes, atmosphere, history }: Resources): void {
 		const gl = this.#gl;
 		const scene = this.#scene;
 		const { width, height } = this.#canvas;
 
 		gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-		gl.bindTexture(gl.TEXTURE_2D, sky);
-		this.#pass(lens, width, height, {
+		this.#bind(passes.lens, { uAtmosphere: atmosphere.texture, uClouds: history[0].texture });
+		this.#pass(passes.lens, [width, height], {
 			uTime: this.#time,
+			uSunHeight: scene.sunHeight,
+			uSunSide: scene.sunSide,
+			uMoon: scene.moon,
 			uRain: scene.rain,
 			uSnow: scene.snow,
 			uWind: scene.wind,
 			uFlash: this.#flash,
-			uDark: this.#dark ? 1 : 0
+			uDark: this.#dark ? 1 : 0,
+			uWide: this.#wide ? 1 : 0
 		});
 	}
 
+	#bind({ program, uniform }: Program, textures: Record<string, WebGLTexture>): void {
+		const gl = this.#gl;
+		gl.useProgram(program);
+		Object.entries(textures).forEach(([name, texture], i) => {
+			const unit = i === 0 ? 0 : i + 1; // unit 1 belongs to the 3D noise
+			gl.activeTexture(gl.TEXTURE0 + unit);
+			gl.bindTexture(gl.TEXTURE_2D, texture);
+			gl.uniform1i(uniform(name), unit);
+		});
+		gl.activeTexture(gl.TEXTURE0);
+	}
+
+	/** Draws into the bound framebuffer. `resolution` differs from `size` for partial images. */
 	#pass(
 		{ program, uniform }: Program,
-		width: number,
-		height: number,
-		values: Record<string, number>
+		size: [number, number],
+		values: Record<string, number | number[]>,
+		resolution = size
 	): void {
 		const gl = this.#gl;
 		gl.useProgram(program);
-		gl.viewport(0, 0, width, height);
-		gl.uniform2f(uniform('uResolution'), width, height);
-		for (const [name, value] of Object.entries(values)) gl.uniform1f(uniform(name), value);
+		gl.viewport(0, 0, ...size);
+		gl.uniform2f(uniform('uResolution'), ...resolution);
+		for (const [name, value] of Object.entries(values)) {
+			if (typeof value === 'number') gl.uniform1f(uniform(name), value);
+			else gl.uniform2fv(uniform(name), value);
+		}
 		gl.drawArrays(gl.TRIANGLES, 0, 3);
 	}
+}
+
+/** Without a graphics card, the processor draws the sky and nothing is left for the page. */
+function isSoftware(gl: WebGL2RenderingContext): boolean {
+	const info = gl.getExtension('WEBGL_debug_renderer_info');
+	const name = info && String(gl.getParameter(info.UNMASKED_RENDERER_WEBGL));
+	return /swiftshader|llvmpipe|basic render/i.test(name ?? '');
 }
 
 interface PendingProgram {
@@ -398,7 +587,7 @@ function startProgram(gl: WebGL2RenderingContext, fragmentSource: string): Pendi
 	).flatMap(([type, source]) => {
 		const shader = gl.createShader(type);
 		if (!shader) return []; // only while the context is lost
-		gl.shaderSource(shader, source);
+		gl.shaderSource(shader, `#version 300 es\n${source}`);
 		gl.compileShader(shader);
 		gl.attachShader(program, shader);
 		return [shader];
@@ -430,45 +619,37 @@ function finishProgram(gl: WebGL2RenderingContext, { program, shaders }: Pending
 	};
 }
 
-function createTexture(gl: WebGL2RenderingContext, minFilter: number, wrap: number): WebGLTexture {
+function createTarget(gl: WebGL2RenderingContext): Target {
 	const texture = gl.createTexture();
 	gl.bindTexture(gl.TEXTURE_2D, texture);
-	gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, minFilter);
+	gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
 	gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-	gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, wrap);
-	gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, wrap);
-	return texture;
+	gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+	gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+	return { texture, framebuffer: gl.createFramebuffer(), width: 1, height: 1 };
 }
 
-/**
- * Random values in the red channel. The green channel holds the same values
- * shifted by (37, 17), so the shader gets two depth layers from one lookup.
- */
+function resizeTarget(
+	gl: WebGL2RenderingContext,
+	target: Target,
+	width: number,
+	height: number
+): void {
+	target.width = width;
+	target.height = height;
+	gl.bindTexture(gl.TEXTURE_2D, target.texture);
+	gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, width, height, 0, gl.RGBA, gl.HALF_FLOAT, null);
+	gl.generateMipmap(gl.TEXTURE_2D); // a texture without all levels reads as black
+	gl.bindFramebuffer(gl.FRAMEBUFFER, target.framebuffer);
+	gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, target.texture, 0);
+}
+
+/** Empty. The noise pass fills it slice by slice. */
 function createNoise(gl: WebGL2RenderingContext): WebGLTexture {
-	const texture = createTexture(gl, gl.LINEAR, gl.REPEAT);
-	const pixels = new Uint8Array(NOISE_SIZE * NOISE_SIZE * 4);
-	const wrap = (value: number) => value & (NOISE_SIZE - 1);
-	let seed = 7; // fixed, so that the sky looks the same in every browser
-	for (let i = 0; i < pixels.length; i += 4) {
-		seed = (seed * 16807) % 2147483647;
-		pixels[i] = (seed / 2147483647) * 255;
-	}
-	for (let y = 0; y < NOISE_SIZE; y++) {
-		for (let x = 0; x < NOISE_SIZE; x++) {
-			const source = wrap(y - 17) * NOISE_SIZE + wrap(x - 37);
-			pixels[(y * NOISE_SIZE + x) * 4 + 1] = pixels[source * 4];
-		}
-	}
-	gl.texImage2D(
-		gl.TEXTURE_2D,
-		0,
-		gl.RGBA,
-		NOISE_SIZE,
-		NOISE_SIZE,
-		0,
-		gl.RGBA,
-		gl.UNSIGNED_BYTE,
-		pixels
-	);
+	const texture = gl.createTexture();
+	const levels = Math.floor(Math.log2(NOISE_SIZE)) + 1;
+	gl.bindTexture(gl.TEXTURE_3D, texture);
+	gl.texStorage3D(gl.TEXTURE_3D, levels, gl.RGBA8, NOISE_SIZE, NOISE_SIZE, NOISE_SIZE);
+	gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
 	return texture;
 }
