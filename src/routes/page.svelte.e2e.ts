@@ -130,6 +130,26 @@ test('offers another try when the forecast fails', async ({ page }) => {
 	await expect(page.getByRole('paragraph').filter({ hasText: /^Jetzt$/ })).toBeVisible();
 });
 
+test('offers a preview to apps that show shared links', async ({ request }) => {
+	// Such apps read the delivered page and run no scripts.
+	const html = await (await request.get('/')).text();
+	const contentOf = (name: string) =>
+		html.match(new RegExp(`<meta (?:property|name)="${name}" content="([^"]*)"`))?.[1];
+
+	expect(contentOf('og:title')).toBe('Der Himmel über deinem Ort');
+	expect(contentOf('og:description')).toContain('Aktuelles Wetter');
+	expect(contentOf('twitter:card')).toBe('summary_large_image');
+	// They would replace the shared address with that of the start page.
+	expect(html).not.toMatch(/og:url|rel="canonical"/);
+
+	const address = new URL(contentOf('og:image') ?? '');
+	expect(address.origin).toBe('https://example.com');
+	const image = await request.get(address.pathname);
+	expect(image.headers()['content-type']).toBe('image/jpeg');
+	// WhatsApp ignores larger images.
+	expect((await image.body()).length).toBeLessThan(600_000);
+});
+
 test('links the legal pages and leads back to the weather', async ({ page }) => {
 	for (const name of ['Impressum', 'Datenschutz']) {
 		await page.getByRole('link', { name, exact: true }).click();
