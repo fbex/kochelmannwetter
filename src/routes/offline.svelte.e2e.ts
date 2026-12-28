@@ -125,6 +125,17 @@ test('keeps the forecast of the own location only while it is selected', async (
 	await expect.poll(savedPlaces).toEqual(['2867714']);
 });
 
+test('stores only the start page and files with a hash in their name', async ({ page }) => {
+	await page.goto('/');
+	await appIsStored(page);
+	const paths = await page.evaluate(async () => {
+		const [name] = await caches.keys();
+		const requests = await (await caches.open(name)).keys();
+		return requests.map(({ url }) => new URL(url).pathname);
+	});
+	expect(paths.filter((path) => !path.startsWith('/_app/immutable/'))).toEqual(['/']);
+});
+
 test('can be installed', async ({ page, request }) => {
 	await page.goto('/');
 	const address = await page.locator('link[rel="manifest"]').getAttribute('href');

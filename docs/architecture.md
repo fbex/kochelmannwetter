@@ -82,11 +82,12 @@ flowchart LR
 - The forecast is saved in the app's own data model, not as an API response in the service worker. This way its age is known, and the service worker does not need to know the weather services.
 - Forecasts are saved under the id of their place, without coordinates. The forecast for "Mein Standort" is deleted as soon as another place or a new position is chosen.
 - When the `Forecast` type changes, raise the number in the key in `src/lib/state/forecasts.ts`. Otherwise the app would misread old data.
+- The service worker stores only the start page and the files with a hash in their name. All other pages always come from the network, because the host can put a bot check in front of them.
 - Requests to the weather services end after 10 seconds. A weak connection then counts as none.
 
 ### How a new version arrives
 
-1. The page itself always comes from the network first. The copy is only used if there is no answer within 4 seconds, so a visit after a deployment shows the new version.
+1. The start page always comes from the network first. The copy is only used if there is no answer within 4 seconds, so a visit after a deployment shows the new version.
 2. Every start looks for a new service worker. It downloads the new copy, takes over immediately and deletes the old one.
 3. An installed app can stay open for days. SvelteKit looks for a new version when the app comes to the front, and the app reloads as soon as it is in the background again.
 
