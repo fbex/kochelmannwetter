@@ -30,6 +30,15 @@ describe('sceneFrom', () => {
 		expect(scene.rain).toBe(0);
 	});
 
+	it('keeps thunderclouds visible behind the rain, whatever the reported cloud cover', () => {
+		const storms = [0.3, 1].map((clouds) =>
+			sceneFrom({ ...sample, condition: 'thunderstorm', precipitation: 9, clouds }, noon)
+		);
+		expect(storms[0]).toMatchObject({ storm: 1, clouds: storms[1].clouds });
+		expect(storms[0].rain).toBeGreaterThan(0.9);
+		expect(storms[0].haze).toBeLessThan(0.5);
+	});
+
 	it('moves the sun from left to right and below the horizon at night', () => {
 		const [morning, evening] = [-6, 6].map(
 			(hoursFromNoon) => sceneFrom(sample, { elevation: 5, hoursFromNoon }).sunSide

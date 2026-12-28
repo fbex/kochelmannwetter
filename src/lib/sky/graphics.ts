@@ -1,8 +1,10 @@
 import accumulateSource from './accumulate.frag?raw';
 import atmosphereSource from './atmosphere.frag?raw';
+import cloudShapeSource from './cloud-shape.glsl?raw';
 import cloudsSource from './clouds.frag?raw';
 import commonSource from './common.glsl?raw';
 import lensSource from './lens.frag?raw';
+import lightningSource from './lightning.frag?raw';
 import noiseSource from './noise.frag?raw';
 
 /** Also calculates the colour of the sunlight. Once per corner instead of once per pixel. */
@@ -20,8 +22,9 @@ void main() {
 const SOURCES = {
 	noise: noiseSource,
 	atmosphere: commonSource + atmosphereSource,
-	clouds: commonSource + cloudsSource,
+	clouds: commonSource + cloudShapeSource + cloudsSource,
 	accumulate: commonSource + accumulateSource,
+	lightning: commonSource + cloudShapeSource + lightningSource,
 	lens: commonSource + lensSource
 };
 type PassName = keyof typeof SOURCES;
@@ -169,6 +172,15 @@ export class SkyGraphics {
 		gl.bindTexture(gl.TEXTURE_3D, noise);
 		gl.generateMipmap(gl.TEXTURE_3D);
 		return passes;
+	}
+
+	bindNoise({ uniform }: Program): void {
+		if (!this.#passes) return;
+		const gl = this.gl;
+		gl.activeTexture(gl.TEXTURE1);
+		gl.bindTexture(gl.TEXTURE_3D, this.#passes.noise);
+		gl.uniform1i(uniform('uNoise'), 1);
+		gl.activeTexture(gl.TEXTURE0);
 	}
 
 	bind({ program, uniform }: Program, textures: Record<string, WebGLTexture>): void {
