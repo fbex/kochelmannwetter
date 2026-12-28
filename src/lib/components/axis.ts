@@ -1,8 +1,9 @@
 /** The time axis below the temperature curves. The same in the view of one place and of all. */
-import { localHour } from '../format/format.ts';
+import { formatTime } from '../format/format.ts';
 import { TIMELINE_HOURS } from '../weather/timeline.ts';
 
 const HOUR = 3_600_000;
+const QUARTER = HOUR / 4;
 
 /** Distance of the axis from both sides. It is as wide as the text, see --page-width in app.css. */
 export function axisPadding(width: number): number {
@@ -18,18 +19,21 @@ export interface HourMark {
 	label: string;
 }
 
-/** Marks sit on full local hours, less densely on narrow screens. */
-export function hourMarks(start: number, utcOffsetSeconds: number, width: number): HourMark[] {
-	const spacing = (width < 620 ? 4 : 2) * HOUR;
-	const offset = utcOffsetSeconds * 1000;
+/**
+ * Marks sit on full local hours, less densely on narrow screens. When the clocks change, a marked
+ * hour can be missing or come twice. The second one gets no mark.
+ */
+export function hourMarks(start: number, timeZone: string | undefined, width: number): HourMark[] {
+	const spacing = width < 620 ? 4 : 2;
 	const marks: HourMark[] = [];
-	const first = Math.ceil((start + offset) / spacing) * spacing - offset;
-	for (let time = first; time <= start + TIMELINE_HOURS * HOUR; time += spacing) {
-		marks.push({
-			time,
-			position: (time - start) / HOUR,
-			label: String(localHour(time, utcOffsetSeconds)).padStart(2, '0')
-		});
+	// Not every time zone differs from UTC by full hours, but all by full quarters.
+	const first = Math.ceil(start / QUARTER) * QUARTER;
+	for (let time = first; time <= start + TIMELINE_HOURS * HOUR; time += QUARTER) {
+		const [hour, minute] = formatTime(time, timeZone).split(':');
+		if (minute !== '00' || Number(hour) % spacing !== 0) continue;
+		const previous = marks.at(-1);
+		if (previous?.label === hour && time - previous.time <= HOUR) continue;
+		marks.push({ time, position: (time - start) / HOUR, label: hour });
 	}
 	return marks;
 }

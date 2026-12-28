@@ -41,7 +41,9 @@ test.beforeEach(async ({ page }) => {
 		const isCapeTown = route.request().url().includes('latitude=-33.93');
 		// The same clock on the wall is one hour earlier in Cape Town.
 		return route.fulfill({
-			json: isCapeTown ? { ...forecast, utc_offset_seconds: 7200 } : forecast
+			json: isCapeTown
+				? { ...forecast, utc_offset_seconds: 7200, timezone: 'Africa/Johannesburg' }
+				: forecast
 		});
 	});
 });
@@ -84,6 +86,36 @@ test('moves all places through the day and keeps the time', async ({ page }) => 
 		.press('Enter');
 	await expect(page).toHaveTitle('Hamburg · Kochelmannwetter');
 	await expect(page.getByText('Morgen, 05:00 Uhr')).toBeVisible();
+});
+
+test('follows the clocks when summer time begins', async ({ page }) => {
+	// The recorded forecast, moved to the day before the change in Germany.
+	const DAYS = 90;
+	const moved = JSON.stringify(forecast).replace(/\d{4}-\d\d-\d\d/g, (date) =>
+		new Date(Date.parse(date) + DAYS * 86_400_000).toISOString().slice(0, 10)
+	);
+	await page.clock.setFixedTime('2027-03-27T15:50:00Z');
+	await page.route('https://api.open-meteo.com/**', (route) => {
+		const isCapeTown = route.request().url().includes('latitude=-33.93');
+		const zone = { utc_offset_seconds: 7200, timezone: 'Africa/Johannesburg' };
+		return route.fulfill({
+			json: { ...(JSON.parse(moved) as typeof forecast), ...(isCapeTown && zone) }
+		});
+	});
+	await start(page);
+	await openOverview(page);
+	const last = overview(page).getByRole('listitem').last();
+	await expect(last).toContainText('Kapstadt 17:50 Uhr');
+
+	// 24 hours later, the clock shows one hour more. Cape Town now has the same time.
+	await overview(page).getByRole('slider').press('End');
+	await expect(overview(page).getByRole('heading')).toHaveText('Morgen, 17:45 Uhr');
+	await expect(last).not.toContainText('17:45 Uhr');
+
+	await overview(page)
+		.getByRole('button', { name: /München/ })
+		.press('Enter');
+	await expect(page.getByText('Morgen, 17:45 Uhr')).toBeVisible();
 });
 
 test('leads back to the same place', async ({ page }) => {

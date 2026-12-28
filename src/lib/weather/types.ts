@@ -78,7 +78,11 @@ export interface DailyWeather {
 }
 
 export interface Forecast {
-	utcOffsetSeconds: number;
+	/**
+	 * IANA name such as "Europe/Berlin". A fixed difference to UTC would be wrong as soon as the
+	 * clocks change within the forecast.
+	 */
+	timeZone: string;
 	current: CurrentWeather;
 	hourly: HourlyWeather[];
 	/** 15-minute steps for the next three hours. */

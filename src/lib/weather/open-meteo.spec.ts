@@ -15,6 +15,15 @@ describe('toForecast', () => {
 		expect(new Date(forecast.daily[0].sunset).toISOString()).toBe('2026-12-27T15:26:00.000Z');
 	});
 
+	it('names the time zone, or the current offset if the browser does not know it', () => {
+		const timeZoneOf = (timezone: string, utc_offset_seconds: number) =>
+			toForecast({ ...forecastResponse, timezone, utc_offset_seconds }).timeZone;
+		expect(forecast.timeZone).toBe('Europe/Berlin');
+		expect(timeZoneOf('Future/Zone', 7200)).toBe('Etc/GMT-2');
+		expect(timeZoneOf('Future/Zone', -10800)).toBe('Etc/GMT+3');
+		expect(timeZoneOf('Future/Zone', 0)).toBe('Etc/GMT+0');
+	});
+
 	it('turns columns into rows', () => {
 		expect(forecast.hourly).toHaveLength(30);
 		expect(forecast.hourly[2]).toMatchObject({

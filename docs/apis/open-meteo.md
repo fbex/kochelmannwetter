@@ -20,15 +20,15 @@ Requests with more than 10 weather variables or more than 2 weeks count as sever
 
 `GET https://api.open-meteo.com/v1/forecast`
 
-| Parameter                             | Value in the app      | Meaning                         |
-| ------------------------------------- | --------------------- | ------------------------------- |
-| `latitude`, `longitude`               | rounded coordinates   | place                           |
-| `timezone`                            | `auto`                | times in the place's local time |
-| `forecast_days`                       | `10`                  | 0 to 16 are possible            |
-| `current`                             | see below             | current conditions              |
-| `hourly`, `forecast_hours`            | see below, `72`       | hourly values                   |
-| `daily`                               | see below             | daily values                    |
-| `minutely_15`, `forecast_minutely_15` | `precipitation`, `12` | rain in the next three hours    |
+| Parameter                             | Value in the app      | Meaning                      |
+| ------------------------------------- | --------------------- | ---------------------------- |
+| `latitude`, `longitude`               | rounded coordinates   | place                        |
+| `timezone`                            | `auto`                | the time zone of the place   |
+| `forecast_days`                       | `10`                  | 0 to 16 are possible         |
+| `current`                             | see below             | current conditions           |
+| `hourly`, `forecast_hours`            | see below, `72`       | hourly values                |
+| `daily`                               | see below             | daily values                 |
+| `minutely_15`, `forecast_minutely_15` | `precipitation`, `12` | rain in the next three hours |
 
 Variables:
 
@@ -65,6 +65,7 @@ Shortened real response for Munich:
 ### Things to know
 
 - **Times carry no time zone.** `2026-12-27T16:15` is local time at the requested place. `new Date(...)` would read it as the device's local time.
+- **All times of a response use the one `utc_offset_seconds`**, even beyond a clock change. After the change they are an hour off the local time. The adapter therefore uses the offset only to read the times, and the app shows them with the name in `timezone`. Checked on 2026-12-28 with hourly values of the air quality service across 25 October 2026: that day has 24 hours instead of 25, and the summer days before it already use the winter offset.
 - **Columns, not rows:** `hourly`, `daily` and `minutely_15` return one array per variable. The same index means the same point in time.
 - **Precipitation is a sum of the preceding step.** The hourly value for 17:00 covers 16:00 to 17:00. The adapter converts all sums to mm/h.
 - **15-minute values** are truly modelled only in parts of Central Europe and North America. Elsewhere they are interpolated from hourly values, so a rain notice is less precise there.

@@ -12,7 +12,7 @@
 		now,
 		time,
 		dark,
-		utcOffsetSeconds,
+		timeZone,
 		label,
 		valueText,
 		onchange
@@ -21,7 +21,7 @@
 		now: number;
 		time: number;
 		dark: boolean;
-		utcOffsetSeconds: number;
+		timeZone: string;
 		label: string;
 		valueText: string;
 		onchange: (time: number) => void;
@@ -67,7 +67,7 @@
 		const spacing = (width < 620 ? 60 : 30) * MINUTE;
 		const result = [];
 		for (let moment = Math.ceil(first / spacing) * spacing; moment <= last; moment += spacing) {
-			result.push({ x: x(moment), text: formatTime(moment, utcOffsetSeconds) });
+			result.push({ x: x(moment), text: formatTime(moment, timeZone) });
 		}
 		return result;
 	});

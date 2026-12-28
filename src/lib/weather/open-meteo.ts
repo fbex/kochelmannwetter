@@ -41,6 +41,7 @@ const DAILY = [
 const FORECAST_HOURS = 72;
 
 interface ForecastResponse {
+	timezone: string;
 	utc_offset_seconds: number;
 	current: {
 		time: string;
@@ -121,12 +122,13 @@ export async function fetchForecast(
 
 export function toForecast(response: ForecastResponse): Forecast {
 	const { current, minutely_15: quarters, hourly, daily } = response;
-	// Open-Meteo sends local times without a time zone, all with the same offset.
+	// Open-Meteo sends times without a time zone, all with the same offset. This also holds after
+	// the clocks change, so they are not always the local time of the place.
 	const toInstant = (local: string) =>
 		Date.parse(`${local}:00Z`) - response.utc_offset_seconds * 1000;
 
 	return {
-		utcOffsetSeconds: response.utc_offset_seconds,
+		timeZone: supportedTimeZone(response.timezone, response.utc_offset_seconds),
 		current: {
 			time: toInstant(current.time),
 			temperature: current.temperature_2m,
@@ -166,6 +168,20 @@ export function toForecast(response: ForecastResponse): Forecast {
 			};
 		})
 	};
+}
+
+/**
+ * Time zones are added now and then, and older browsers do not know the new names. They get the
+ * current offset instead, which is right until the clocks change. The sign is reversed in "Etc" names.
+ */
+function supportedTimeZone(name: string, utcOffsetSeconds: number): string {
+	try {
+		new Intl.DateTimeFormat('de-DE', { timeZone: name });
+		return name;
+	} catch {
+		const hours = Math.round(utcOffsetSeconds / 3600);
+		return `Etc/GMT${hours > 0 ? '-' : '+'}${Math.abs(hours)}`;
+	}
 }
 
 /** "am See" in "Kochel am See", "bei München" in "Haar bei München". */

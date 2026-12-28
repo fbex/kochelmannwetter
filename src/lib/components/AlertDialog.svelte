@@ -6,12 +6,12 @@
 	let {
 		alerts,
 		now,
-		utcOffsetSeconds,
+		timeZone,
 		onclose
 	}: {
 		alerts: WeatherAlert[];
 		now: number;
-		utcOffsetSeconds: number;
+		timeZone: string;
 		onclose: () => void;
 	} = $props();
 </script>
@@ -22,9 +22,9 @@
 			<p class="severity">{SEVERITY_LABELS[alert.severity]}</p>
 			<h2>{formatAlertEvent(alert.event)}</h2>
 			<p class="period">
-				Gilt {describeAlertPeriod(alert, now, utcOffsetSeconds)}
+				Gilt {describeAlertPeriod(alert, now, timeZone)}
 				{#if alert.onset > now && alert.expires !== null}
-					{describeAlertPeriod({ onset: now, expires: alert.expires }, now, utcOffsetSeconds)}
+					{describeAlertPeriod({ onset: now, expires: alert.expires }, now, timeZone)}
 				{/if}
 			</p>
 			<p>{alert.description}</p>

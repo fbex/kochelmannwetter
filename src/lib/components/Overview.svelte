@@ -69,13 +69,16 @@
 	/** Later moments snap to quarter hours, so that they read as round times. */
 	const time = $derived(hours === 0 ? now : Math.round((now + hours * HOUR) / QUARTER) * QUARTER);
 	const step = $derived(Math.round(hours * 4));
-	/** The places can lie in different time zones, so the axis shows the time of the device. */
-	const offset = $derived(-new Date(now).getTimezoneOffset() * 60);
-	const clock = $derived(hours === 0 ? 'Jetzt' : formatTime(time, offset));
+	/**
+	 * The places can lie in different time zones, so the axis shows the time of the device. The
+	 * formats use it when no name is given.
+	 */
+	const DEVICE = undefined;
+	const clock = $derived(hours === 0 ? 'Jetzt' : formatTime(time, DEVICE));
 	const title = $derived(
 		hours === 0
 			? 'Jetzt'
-			: `${formatDay(localDate(time, offset), localDate(now, offset))}, ${clock} Uhr`
+			: `${formatDay(localDate(time, DEVICE), localDate(now, DEVICE))}, ${clock} Uhr`
 	);
 
 	/** Everything that does not depend on the chosen moment. */
@@ -127,17 +130,18 @@
 			}
 			const sample = sampleAt(forecast, time);
 			const sun = sunPosition(time, place.latitude, place.longitude);
-			const { utcOffsetSeconds } = forecast;
-			const age = saved || error ? describeAge(forecast.current.time, now, utcOffsetSeconds) : '';
-			const localTime =
-				utcOffsetSeconds === offset ? '' : `${formatTime(time, utcOffsetSeconds)} Uhr`;
+			const { timeZone } = forecast;
+			const age = saved || error ? describeAge(forecast.current.time, now, timeZone) : '';
+			// Compared at the chosen moment, because not all places change their clocks on the same day.
+			const placeClock = formatTime(time, timeZone);
+			const localTime = placeClock === formatTime(time, DEVICE) ? '' : `${placeClock} Uhr`;
 			return {
 				temperature: formatDegrees(sample.temperature),
 				text: describeOutlook(
 					sample.condition,
 					sun.elevation > -0.833,
 					nextChange(forecast, time),
-					utcOffsetSeconds
+					timeZone
 				),
 				note: [localTime, age].filter(Boolean).join(', '),
 				event,
@@ -158,7 +162,7 @@
 	});
 
 	const marks = $derived(
-		hourMarks(now, offset, width).filter(({ position }) => x(position) >= padding + 14)
+		hourMarks(now, DEVICE, width).filter(({ position }) => x(position) >= padding + 14)
 	);
 	const total = $derived(HEADER + places.length * row);
 	const lowest = $derived(strips[strips.length - 1]);
