@@ -208,7 +208,7 @@
 				{/if}
 			</p>
 
-			<div class="now">
+			<div class={['now', { grounded: moment }]}>
 				{#if moment && forecast && place}
 					<h1 class="visually-hidden" tabindex="-1" bind:this={heading}>
 						Wetter in {place.name}
@@ -220,21 +220,30 @@
 						Gefühlt {formatDegrees(moment.sample.feelsLike)}, Wind
 						{formatNumber(moment.sample.windSpeed)} km/h
 					</p>
-					{#if hasRadar}
-						<button class="action" onclick={() => (openDialog = 'radar')}>
-							<Icon name="radar" /> Regenradar
-						</button>
+					{#if hasRadar || alerts.length > 0}
+						<div class={['actions', { shared: hasRadar && alerts.length > 0 }]}>
+							{#if hasRadar}
+								<button
+									class="action"
+									aria-label="Regenradar"
+									onclick={() => (openDialog = 'radar')}
+								>
+									<Icon name="radar" /> <span><span class="long">Regen</span>radar</span>
+								</button>
+							{/if}
+							{#if alerts.length > 0}
+								<button class="alert" onclick={() => (openDialog = 'alerts')}>
+									<Icon name="warning" />
+									<span>
+										{formatAlertEvent(alerts[0].event)}
+										{describeAlertPeriod(alerts[0], now, forecast.utcOffsetSeconds)}
+										{#if alerts.length > 1}(+{alerts.length - 1}){/if}
+									</span>
+								</button>
+							{/if}
+						</div>
 					{/if}
-					{#if alerts.length > 0}
-						<button class="alert" onclick={() => (openDialog = 'alerts')}>
-							<Icon name="warning" />
-							<span>
-								{formatAlertEvent(alerts[0].event)}
-								{describeAlertPeriod(alerts[0], now, forecast.utcOffsetSeconds)}
-								{#if alerts.length > 1}(+{alerts.length - 1}){/if}
-							</span>
-						</button>
-					{:else if weather.alerts?.status === 'unavailable'}
+					{#if weather.alerts?.status === 'unavailable'}
 						<p class="details">Amtliche Warnungen sind gerade nicht abrufbar.</p>
 					{:else if weather.saved && !weather.alerts}
 						<p class="details">Amtliche Warnungen werden abgerufen …</p>
@@ -318,7 +327,7 @@
 	.hero {
 		position: relative;
 		isolation: isolate;
-		height: var(--sky-height);
+		min-height: var(--sky-height);
 		overflow: hidden;
 		background: linear-gradient(#1f3a63, #6f8db3);
 		color: #fff;
@@ -347,6 +356,11 @@
 	.now {
 		padding-top: clamp(14px, 5vh, 88px);
 		text-shadow: 0 1px 24px #0005;
+	}
+
+	/* Keeps the text clear of the curve and the label of its knob. A long text makes the sky taller. */
+	.grounded {
+		padding-bottom: 232px;
 	}
 
 	.when {
@@ -401,13 +415,19 @@
 		}
 	}
 
+	.actions {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 10px;
+		margin-top: 18px;
+	}
+
 	.alert,
 	.action {
 		display: inline-flex;
 		align-items: center;
 		gap: 10px;
 		min-height: 44px;
-		margin-top: 18px;
 		padding: 6px 16px 6px 12px;
 		border-radius: 22px;
 		background: #10141c8c;
@@ -424,6 +444,10 @@
 
 	.action {
 		padding-inline: 16px;
+	}
+
+	.now > .action {
+		margin-top: 18px;
 	}
 
 	.overview {
@@ -462,6 +486,34 @@
 
 		header {
 			gap: 0;
+		}
+
+		.now {
+			padding-top: clamp(8px, 2.5vh, 24px);
+		}
+
+		/* Side by side, so that the curve and its hours stay on the screen. */
+		.now:has(.alert) .temperature {
+			font-size: clamp(132px, 23vh, 340px);
+		}
+
+		.shared {
+			flex-wrap: nowrap;
+			gap: 8px;
+		}
+
+		.shared > * {
+			gap: 7px;
+			padding-inline: 11px 13px;
+		}
+
+		.shared .action {
+			flex: none;
+			text-transform: capitalize;
+		}
+
+		.shared .long {
+			display: none;
 		}
 	}
 </style>

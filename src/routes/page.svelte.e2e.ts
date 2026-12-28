@@ -112,6 +112,25 @@ test('shows official alerts with their details', async ({ page }) => {
 	await expect(dialog).toBeHidden();
 });
 
+test('keeps the alert clear of the temperature curve on phones', async ({ page }) => {
+	// From an iPhone SE, where the page scrolls, to one where everything has to fit.
+	for (const [width, height, fits] of [
+		[375, 553, false],
+		[390, 664, true],
+		[402, 714, true]
+	] as const) {
+		await page.setViewportSize({ width, height });
+		if (await page.getByRole('heading', { name: 'Welches Wetter' }).isVisible()) {
+			await chooseMunich(page);
+		}
+		const alert = (await page.getByRole('button', { name: /Sturmböen/ }).boundingBox())!;
+		const horizon = (await page.locator('.horizon').boundingBox())!;
+		// The label of the knob rises up to 12 pixels above the drawing.
+		expect(alert.y + alert.height).toBeLessThanOrEqual(horizon.y - 10);
+		if (fits) expect(horizon.y + horizon.height).toBeLessThanOrEqual(height + 1);
+	}
+});
+
 test('says so when alerts are unavailable', async ({ page }) => {
 	await page.route('https://api.brightsky.dev/**', (route) => route.fulfill({ status: 500 }));
 	await chooseMunich(page);
