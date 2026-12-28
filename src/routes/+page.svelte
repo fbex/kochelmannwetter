@@ -155,7 +155,7 @@
 </svelte:head>
 
 <main>
-	<div class="hero">
+	<div class={['hero', { full: ready && !forecast && !weather.loading }]}>
 		<Sky
 			scene={moment?.scene ?? IDLE_SCENE}
 			dark={theme.dark}
@@ -308,7 +308,7 @@
 <style>
 	/* Keeps the footer below the screen, so that it does not jump when the forecast arrives. */
 	main {
-		min-height: 100svh;
+		min-height: calc(100svh + var(--behind-toolbar));
 	}
 
 	.hero {
@@ -318,6 +318,11 @@
 		overflow: hidden;
 		background: linear-gradient(#1f3a63, #6f8db3);
 		color: #fff;
+	}
+
+	/* Without the temperature curve, no ground follows. The sky reaches the edge of the screen. */
+	.full {
+		height: calc(var(--sky-height) + var(--behind-toolbar));
 	}
 
 	header {
@@ -421,7 +426,8 @@
 		display: grid;
 		grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
 		gap: clamp(32px, 6vw, 88px);
-		padding-block: 48px 36px;
+		/* The first heading starts below the screen, not behind the toolbar. */
+		padding-block: max(48px, var(--behind-toolbar)) 36px;
 	}
 
 	footer {

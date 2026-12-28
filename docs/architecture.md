@@ -114,6 +114,14 @@ Safari shows the page behind its transparent status bar and toolbar. At the top 
 - `.page` paints the background of the page itself on top of the body.
 - The radar covers the whole page. While it is open, the body has the usual background, which is also that of the radar.
 
+### Behind the toolbar
+
+Safari on iOS 26 and later also shows the page behind the floating toolbar at the bottom, outside of `100svh`.
+
+- `--behind-toolbar` in `src/app.css` is the height of that part. Without a forecast, the sky fills it. With one, the hours of the temperature curve stay above the toolbar, the ground continues behind it, and the ten days begin below the screen.
+- `100lvh` is not enough, because it ends at the upper edge of the collapsed toolbar. On an iPhone 17 Pro, 58 px remain ([measurements](https://www.webmobilefirst.com/blog/ios-safari-floating-address-bar/)). No CSS unit covers them, so iOS gets a fixed addition of 64 px. A little too much does no harm.
+- Where the toolbar never changes its size, as on desktops and in the installed app, the value is zero.
+
 ## Adapter rules
 
 1. It uses `fetch` only and no browser objects such as `window` or `localStorage`, so that it can later run on a server unchanged.
