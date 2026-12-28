@@ -372,14 +372,15 @@
 	{#if forecast && place}
 		<div class="page-width overview">
 			<DayList days={forecast.daily.filter(({ date }) => date >= today)} {today} />
-			<Facts {forecast} {place} {today} {now} />
+			<Facts {forecast} {place} {today} {now} airQuality={weather.airQuality} />
 		</div>
 	{/if}
 </main>
 
 <footer class="page-width">
 	<p>
-		Wetterdaten: <a href="https://open-meteo.com/">Open-Meteo</a> (CC BY 4.0). Warnungen:
+		Wetterdaten: <a href="https://open-meteo.com/">Open-Meteo</a> (CC BY 4.0). Luftqualität und
+		Pollen: <a href="https://atmosphere.copernicus.eu/">Copernicus</a> über Open-Meteo. Warnungen:
 		<a href="https://www.dwd.de/">Deutscher Wetterdienst</a> über
 		<a href="https://brightsky.dev/">Bright Sky</a>. Deine IP-Adresse und der gerundete Ort gehen
 		direkt an diese Dienste.
