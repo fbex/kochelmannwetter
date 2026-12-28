@@ -1,5 +1,6 @@
 /** German descriptions of the weather. */
 import type { Condition, Place, WeatherAlert, WeatherErrorReason } from '../weather/types.ts';
+import { WET_RATE, type RadarOutlook } from '../weather/radar.ts';
 import type { NextChange } from '../weather/timeline.ts';
 import { formatDay, formatTime, localDate, nearestHour } from './format.ts';
 
@@ -38,6 +39,26 @@ export function describeOutlook(
 	const hour = `gegen ${nearestHour(change.time, utcOffsetSeconds)} Uhr`;
 	if (change.kind === 'dry') return `${now}, ${hour} trocken.`;
 	return `${now}, ${change.kind === 'snow' ? 'Schnee' : 'Regen'} ${hour}.`;
+}
+
+/** The radar cannot tell rain from snow, so its texts speak of precipitation. */
+export function describeRadarOutlook(
+	{ wet, until, complete }: RadarOutlook,
+	utcOffsetSeconds: number
+): string {
+	const clock = `${formatTime(until, utcOffsetSeconds)} Uhr`;
+	if (complete)
+		return wet ? `Niederschlag bis mindestens ${clock}` : `Trocken bis mindestens ${clock}`;
+	return wet ? `Niederschlag bis etwa ${clock}` : `Trocken bis etwa ${clock}`;
+}
+
+/** Classes of the German weather service for the amount in one hour. */
+export function describeRate(rate: number): string {
+	if (rate < WET_RATE) return 'kein Niederschlag';
+	if (rate < 2.5) return 'leichter Niederschlag';
+	if (rate < 10) return 'mäßiger Niederschlag';
+	if (rate < 50) return 'starker Niederschlag';
+	return 'sehr starker Niederschlag';
 }
 
 const moment = (time: number, now: number, utcOffsetSeconds: number) => {

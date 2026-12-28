@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { describeAge, describeAlertPeriod, describeOutlook, formatAlertEvent } from './describe.ts';
+import {
+	describeAge,
+	describeAlertPeriod,
+	describeOutlook,
+	describeRadarOutlook,
+	describeRate,
+	formatAlertEvent
+} from './describe.ts';
 import {
 	formatDay,
 	formatDegrees,
@@ -63,5 +70,25 @@ describe('descriptions', () => {
 		expect(formatAlertEvent('SCHWERES GEWITTER mit ORKANBÖEN')).toBe(
 			'Schweres Gewitter mit Orkanböen'
 		);
+	});
+
+	it('tells how long it stays dry or wet', () => {
+		const until = Date.parse('2026-12-27T22:20:00Z');
+		expect(describeRadarOutlook({ wet: false, until, complete: false }, BERLIN)).toBe(
+			'Trocken bis etwa 23:20 Uhr'
+		);
+		expect(describeRadarOutlook({ wet: true, until, complete: true }, BERLIN)).toBe(
+			'Niederschlag bis mindestens 23:20 Uhr'
+		);
+	});
+
+	it('names the strength of precipitation', () => {
+		expect([0.12, 0.3, 2.5, 10, 50].map(describeRate)).toEqual([
+			'kein Niederschlag',
+			'leichter Niederschlag',
+			'mäßiger Niederschlag',
+			'starker Niederschlag',
+			'sehr starker Niederschlag'
+		]);
 	});
 });

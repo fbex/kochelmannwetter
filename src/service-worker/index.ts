@@ -23,7 +23,13 @@ self.addEventListener('install', (event) => {
 	const install = async () => {
 		const cache = await caches.open(CACHE);
 		// The page keeps its address between versions, so the HTTP cache could hold an old one.
-		await cache.addAll([...files, new Request(START_PAGE, { cache: 'no-cache' })]);
+		await cache.add(new Request(START_PAGE, { cache: 'no-cache' }));
+		// The page names every file that it needs. The map of the radar is missing there: it is
+		// larger than the rest of the app and useless without a network.
+		const page = (await (await cache.match(START_PAGE))?.text()) ?? '';
+		await cache.addAll(
+			[...files].filter((path) => page.includes(path.slice(path.lastIndexOf('/') + 1)))
+		);
 		// Safe, because the only page has loaded all its files by now. Without it, the old
 		// copy would stay until every tab is closed.
 		await self.skipWaiting();

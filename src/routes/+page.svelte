@@ -8,6 +8,7 @@
 	import Icon from '#lib/components/Icon.svelte';
 	import LegalLinks from '#lib/components/LegalLinks.svelte';
 	import PlaceTabs from '#lib/components/PlaceTabs.svelte';
+	import RadarDialog from '#lib/components/RadarDialog.svelte';
 	import SearchDialog from '#lib/components/SearchDialog.svelte';
 	import Sky from '#lib/components/Sky.svelte';
 	import {
@@ -45,7 +46,7 @@
 	let now = $state(0);
 	/** Hours between now and the moment the page shows. */
 	let hours = $state(0);
-	let openDialog = $state<'search' | 'alerts' | null>(null);
+	let openDialog = $state<'search' | 'alerts' | 'radar' | null>(null);
 	/** Follows the system setting until the user presses the button. */
 	let paused = $derived(reducedMotion.current);
 	let searchButton = $state<HTMLButtonElement>();
@@ -57,6 +58,13 @@
 		(weather.alerts?.status === 'ok' ? weather.alerts.alerts : []).filter(
 			({ expires }) => expires === null || expires > now
 		)
+	);
+
+	/** The radar only covers Germany. The alerts tell whether the device's location lies there. */
+	const hasRadar = $derived(
+		place?.countryCode
+			? place.countryCode === 'DE'
+			: weather.alerts !== null && weather.alerts.status !== 'not-covered'
 	);
 
 	/** Everything the page says about the chosen moment. */
@@ -148,7 +156,11 @@
 
 <main>
 	<div class="hero">
-		<Sky scene={moment?.scene ?? IDLE_SCENE} dark={theme.dark} {paused} />
+		<Sky
+			scene={moment?.scene ?? IDLE_SCENE}
+			dark={theme.dark}
+			paused={paused || openDialog === 'radar'}
+		/>
 		<div class="page-width">
 			<header>
 				<PlaceTabs places={places.tabs} selected={place} onselect={select} />
@@ -207,6 +219,11 @@
 						Gefühlt {formatDegrees(moment.sample.feelsLike)}, Wind
 						{formatNumber(moment.sample.windSpeed)} km/h
 					</p>
+					{#if hasRadar}
+						<button class="action" onclick={() => (openDialog = 'radar')}>
+							<Icon name="radar" /> Regenradar
+						</button>
+					{/if}
 					{#if alerts.length > 0}
 						<button class="alert" onclick={() => (openDialog = 'alerts')}>
 							<Icon name="warning" />
@@ -278,6 +295,14 @@
 	<SearchDialog onselect={select} onclose={closeDialog} />
 {:else if openDialog === 'alerts' && forecast}
 	<AlertDialog {alerts} {now} utcOffsetSeconds={forecast.utcOffsetSeconds} onclose={closeDialog} />
+{:else if openDialog === 'radar' && forecast && place}
+	<RadarDialog
+		{place}
+		{now}
+		dark={theme.dark}
+		utcOffsetSeconds={forecast.utcOffsetSeconds}
+		onclose={closeDialog}
+	/>
 {/if}
 
 <style>
