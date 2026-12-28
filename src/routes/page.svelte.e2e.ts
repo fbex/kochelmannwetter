@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Locator } from '@playwright/test';
 import places from '../lib/weather/fixtures/places-muenchen.json' with { type: 'json' };
 import { chooseMunich, mockServices } from './e2e-helpers.ts';
 
@@ -41,6 +41,26 @@ test('continues the sky beyond the upper edge of the page', async ({ page }) => 
 	await expect.poll(beyond).toBeGreaterThan(240);
 	await page.mouse.wheel(0, -200);
 	await expect.poll(beyond).toBeLessThan(150);
+});
+
+test('fills the screen of a phone behind its toolbar', async ({ page }) => {
+	// Browsers on a desktop have no such toolbar, so the test sets its height.
+	await page.setViewportSize({ width: 390, height: 714 });
+	await page.evaluate(() => document.documentElement.style.setProperty('--behind-toolbar', '98px'));
+	const screenHeight = 714 + 98;
+	const top = async (locator: Locator) => (await locator.boundingBox())!.y;
+
+	const sky = (await page.locator('.hero').boundingBox())!;
+	expect(sky.y + sky.height).toBeGreaterThanOrEqual(screenHeight);
+	expect(await top(page.getByRole('contentinfo'))).toBeGreaterThanOrEqual(screenHeight);
+
+	await chooseMunich(page);
+	const days = page.getByRole('heading', { name: 'Zehn Tage' });
+	await expect(days).toBeVisible();
+	expect(await top(days)).toBeGreaterThanOrEqual(screenHeight);
+	// The hours below the curve stay above the toolbar.
+	const horizon = (await page.locator('.horizon').boundingBox())!;
+	expect(horizon.y + horizon.height).toBeLessThanOrEqual(714 + 1);
 });
 
 test('travels through the day with the keyboard', async ({ page }) => {
