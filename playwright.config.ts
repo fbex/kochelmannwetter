@@ -4,7 +4,12 @@ const ci = !!process.env.CI;
 
 export default defineConfig({
 	// CI builds in a step of its own, so that a broken build is easy to tell from a failing test.
-	webServer: { command: ci ? 'npm run preview' : 'npm run build && npm run preview', port: 4173 },
+	webServer: {
+		command: ci ? 'npm run preview' : 'npm run build && npm run preview',
+		port: 4173,
+		// Read by the build. The workflow sets the same value.
+		env: { SITE_ORIGIN: 'https://example.com' }
+	},
 	fullyParallel: true,
 	// A forgotten test.only would otherwise skip all other tests.
 	forbidOnly: ci,

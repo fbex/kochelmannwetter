@@ -55,6 +55,8 @@ jobs:
       - run: npm ci
       - name: Build
         run: npm run build
+        env:
+          SITE_ORIGIN: https://example.com # playwright.config.ts has the same value
       - name: Install Chromium
         run: npx playwright install --with-deps --only-shell chromium
       - name: Browser tests

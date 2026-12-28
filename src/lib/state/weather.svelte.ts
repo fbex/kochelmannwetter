@@ -1,7 +1,9 @@
 import {
+	fetchAirQuality,
 	fetchAlerts,
 	fetchForecast,
 	WeatherError,
+	type AirQualityResult,
 	type AlertResult,
 	type Forecast,
 	type Place,
@@ -20,6 +22,8 @@ export class Weather {
 	saved = $state(false);
 	/** Null while loading. */
 	alerts = $state.raw<AlertResult | null>(null);
+	/** Null while loading. Never saved, so that old values cannot pass as current ones. */
+	airQuality = $state.raw<AirQualityResult | null>(null);
 	error = $state<WeatherErrorReason | null>(null);
 	loading = $state(false);
 
@@ -40,6 +44,7 @@ export class Weather {
 			this.saved = this.forecast !== null;
 			this.error = null;
 			this.alerts = null;
+			this.airQuality = null;
 			this.#placeKey = placeKey;
 			this.#loadedAt = 0;
 		}
@@ -50,6 +55,13 @@ export class Weather {
 		void fetchAlerts(place, { signal }).then(
 			(alerts) => {
 				if (!signal.aborted) this.alerts = alerts;
+			},
+			() => {} // only rejects when aborted
+		);
+
+		void fetchAirQuality(place, { signal }).then(
+			(airQuality) => {
+				if (!signal.aborted) this.airQuality = airQuality;
 			},
 			() => {} // only rejects when aborted
 		);
