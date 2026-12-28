@@ -22,6 +22,8 @@
 	/* Wider on very large displays. Relative to the parent, see also Horizon.svelte. */
 	--page-width: clamp(1180px, 60%, 1560px);
 	--sky-height: clamp(640px, 100svh, 1400px);
+	/* What phones show of the page behind their toolbar, below 100svh. Zero without such a toolbar. */
+	--behind-toolbar: calc(100lvh - 100svh);
 	/* Distance from the top of the page to the temperature curve, about where its ground begins. */
 	--horizon: calc(var(--sky-height) - 150px);
 }
@@ -52,6 +54,16 @@ body {
 	overflow-x: clip;
 	-webkit-font-smoothing: antialiased;
 	-moz-osx-font-smoothing: grayscale;
+}
+
+/*
+ * Safari on iOS also shows the page below 100lvh, behind and beneath the collapsed toolbar. No unit
+ * covers that part: 58px on an iPhone 17 Pro. The min() keeps it out of the installed app.
+ */
+@supports (-webkit-touch-callout: none) {
+	:root {
+		--behind-toolbar: calc(100lvh - 100svh + min(64px, 10 * (100lvh - 100svh)));
+	}
 }
 
 /* Lies on top of the background of the body, which only shows beyond the edges of the page. */
