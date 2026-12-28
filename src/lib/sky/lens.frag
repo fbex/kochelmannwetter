@@ -2,8 +2,10 @@
 // front of them, rain on glass, snow and colour grading.
 flat in vec3 vSunOnGround;
 out vec4 fragColor;
-uniform sampler2D uAtmosphere, uClouds;
-uniform float uTime, uSunHeight, uSunSide, uMoon, uRain, uSnow, uWind, uFlash, uDark, uWide;
+uniform sampler2D uAtmosphere, uClouds, uLightning;
+uniform float uTime, uSunHeight, uSunSide, uMoon, uRain, uSnow, uWind, uStorm, uDark, uWide;
+/** Brightness of the two strokes of a lightning. */
+uniform vec2 uFlash;
 
 vec3 stars(vec3 ray, float pixel) {
 	vec2 at = ray.xy / ray.z;
@@ -84,6 +86,14 @@ vec3 skyAt(vec2 q, float level, out vec3 disc) {
 	clouds.rgb += vSunOnGround * (exp(-angle * 22.) * .7 + exp(-angle * 7.) * .14) * (1. - clouds.a) * smoothstep(0., .5, clouds.a + .1);
 
 	color = color * clouds.a + clouds.rgb;
+	if (uFlash.x + uFlash.y > 0.) {
+		// The image has half the resolution of the clouds, so it is one level blurrier already.
+		vec2 strokes = (level > 1. ? textureLod(uLightning, q, level - 1.) : smoothed(uLightning, q)).rg;
+		float flash = dot(strokes, uFlash);
+		// White near the channel, violet and blue where the light had a long way through the cloud.
+		// It is stronger by day, because it has to stand out against the daylight.
+		color += flash * mix(vec3(.42, .5, 1.), vec3(1., .95, 1.), flash / (flash + .5)) * mix(2., 3.2, smoothstep(-.1, .15, uSunHeight));
+	}
 	return color;
 }
 /** Drops on glass. Returns the slope of the water surface (xy) and its coverage (z). */
@@ -148,7 +158,7 @@ void main() {
 	}
 	// Wet glass blurs the sky a little, trails wipe it clear.
 	vec3 disc, lensDisc;
-	vec3 color = skyAt(q, smoothstep(0., .6, uRain) * 2.6 * (1. - trail), disc);
+	vec3 color = skyAt(q, smoothstep(0., .6, uRain) * mix(2.6, 1., uStorm) * (1. - trail), disc);
 	if (drop.z > 0.) {
 		// A drop is a strong lens: it shows the sky upside down and small, bright at the bottom.
 		float l = min(length(drop.xy), 1.);
@@ -194,13 +204,13 @@ void main() {
 			color += step(1. - .55 * uSnow, random) * flake * (k < 2. ? .22 : .75 - .05 * k) * (.2 + color * .75);
 		}
 	}
-	color += uFlash * .04 * vec3(.8, .9, 1.2);
+	color += (uFlash.x + uFlash.y) * .012 * vec3(.7, .8, 1.2);
 
 	// Darkens bright areas behind the text so that white text stays readable.
 	float scrim = smoothstep(1.05, .4, length((q - vec2(.0, .74)) * vec2(min(uResolution.x / uResolution.y, 1.25), 1.)));
 	scrim = max(scrim, smoothstep(.68, .95, q.y));
-	// The night is dark enough, and the moon should shine.
-	scrim *= 1. - .85 * smoothstep(-.1, -.2, uSunHeight);
+	// The night is dark enough, and the moon should shine. Thunderclouds hide it, and lightning is bright.
+	scrim *= 1. - .85 * smoothstep(-.1, -.2, uSunHeight) * (1. - uStorm);
 	// They take on the colour of the clear sky, otherwise white clouds would look dirty.
 	vec3 zenith = textureLod(uAtmosphere, vec2(.5, .98), 0.).rgb;
 	float dimmed = 1. / (1. + luminance(color) * scrim * 8.);

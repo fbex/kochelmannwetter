@@ -206,6 +206,7 @@ The sky has to look sharp on displays with a high pixel density, up to 5K, witho
 | `noise`      | 96³, once                      | Fills a 3D texture with cloud shapes                                                 |
 | `atmosphere` | 192 pixels wide                | Calculates how air scatters sunlight. Runs only when the sun moves                   |
 | `clouds`     | A third of the next pass       | Marches through the cloud layer with light and shadow                                |
+| `lightning`  | Half of `accumulate`           | Calculates how a lightning lights the clouds from inside. Runs once per lightning    |
 | `accumulate` | Display, at most 7 megapixels  | Collects the clouds of the last frames into a sharp image                            |
 | `lens`       | Display, at most 15 megapixels | Draws sun, moon, stars, rain, snow and grading at the full resolution of the display |
 
@@ -216,6 +217,13 @@ The sky has to look sharp on displays with a high pixel density, up to 5K, witho
 - On displays with a wide colour range (P3), the canvas uses it.
 - The moon shows its true phase. Its position, and that of the sun from left to right, are chosen for the picture.
 - `common.glsl` is put in front of every shader that looks at the sky. Camera, sun and air are the same in all passes.
+
+### Thunderstorms
+
+- In a thunderstorm the clouds are darker and more rugged, and a dark deck behind them hides sun and moon. A paused sky therefore looks like a thunderstorm as well, although it shows no lightning.
+- Lightning happens inside the clouds. Its light is calculated once, in the moment it strikes. After that, the lens pass only changes the brightness. The accumulated clouds know nothing about it, because they need several frames to follow a change and would smear a flash.
+- Bright flashes can cause seizures. [WCAG 2.3.1](https://www.w3.org/WAI/WCAG22/Understanding/three-flashes-or-below-threshold) allows three per second. `src/lib/sky/lightning.ts` never shows more than two in four seconds, and a test checks that. With reduced motion, the sky starts paused, so there is no lightning.
+- There is no rainbow on purpose. It appears opposite the sun, but the camera always looks towards the sun. There is no aurora either, because the weather services do not report it and the sky must not show anything made up.
 
 ### Beyond the upper edge
 

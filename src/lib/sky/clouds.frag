@@ -3,36 +3,12 @@
 // how much of the sky shines through (a).
 flat in vec3 vSunOnClouds;
 out vec4 fragColor;
-uniform sampler3D uNoise;
 uniform sampler2D uAtmosphere;
 uniform vec2 uJitter;
-uniform float uTime, uOffset, uSunHeight, uSunSide, uClouds, uHaze, uFlash, uDrift;
+uniform float uOffset, uSunHeight, uSunSide, uHaze;
 
-const float BOTTOM = 1., TOP = 2.05;
 const int STEPS = 44;
 
-/** Cloud density at a point. */
-float density(vec3 p, bool detailed, float lod) {
-	float y = (p.y - BOTTOM) / (TOP - BOTTOM);
-	if (y < 0. || y > 1.)
-		return 0.;
-	vec3 q = p + vec3(uDrift, 0., 0.);
-	// Large areas with more and with fewer clouds.
-	float area = textureLod(uNoise, vec3(q.xz * .043, .37).xzy, 0.).r;
-	float cover = clamp(uClouds * 1.02 + (area - .52) * 1.5 * (1. - uClouds * uClouds), 0., 1.);
-	cover = mix(.2, .72, pow(cover, 1.5));
-	float shape = textureLod(uNoise, q * vec3(.23, .28, .23) + vec3(0., uTime * .0011, 0.), lod).r;
-	// Flat at the bottom, round at the top. A closed cover fills the whole layer.
-	shape *= smoothstep(0., .09, y) * mix(smoothstep(1.05, .25, y), smoothstep(1., .7, y), uClouds * uClouds);
-	float d = remap(shape, 1. - cover, 1., 0., 1.);
-	if (d <= 0. || !detailed)
-		return max(d, 0.) * 1.5;
-	float fine = textureLod(uNoise, q * vec3(.93) + vec3(uTime * .003, -uTime * .005, 0.), lod).g;
-	float finer = textureLod(uNoise, q.zxy * 2.9, lod + .8).g;
-	fine = smoothstep(.18, .8, fine * .72 + finer * .28);
-	d += .07 - mix(1. - fine, fine, smoothstep(.3, 0., y) * .8) * mix(.62, .28, smoothstep(.1, .7, d));
-	return max(d, 0.) * 3.4;
-}
 float henyeyGreenstein(float cosine, float g) {
 	return (1. - g * g) / pow(1. + g * g - 2. * g * cosine, 1.5) / (4. * PI);
 }
@@ -53,8 +29,11 @@ void main() {
 	ambient = mix(ambient, vec3(luminance(ambient)) * vec3(.9, 1., 1.14), closed * .8) * mix(1., 1.25, closed);
 	ambient += smoothstep(.25, 0., sun.y) * smoothstep(-.2, 0., sun.y) * vec3(.05, .05, .13);
 	ambient += night * vec3(.006, .009, .016);
+	// Thunderclouds are so thick that little light gets through, and what does is blue-grey.
+	sunColor *= mix(1., .1, uStorm);
+	ambient *= mix(vec3(1.), vec3(.2, .245, .28), uStorm);
 	// Towns light the clouds from below.
-	vec3 town = night * vec3(.035, .02, .009);
+	vec3 town = night * vec3(.035, .02, .009) * mix(1., .35, uStorm);
 
 	vec3 light = vec3(0.);
 	float transmittance = 1., clear = 0.;
@@ -87,9 +66,6 @@ void main() {
 				// Thin edges scatter little light towards the viewer.
 				direct *= mix(1., 1. - exp(-d * 9.), .5);
 				vec3 glow = (sunColor + moonColor) * direct * .52 + ambient * (.22 + .95 * open) + town * (1. - y);
-				// Lightning lights the clouds from inside.
-				float bolt = exp(-length((p - vec3(.9, 1.4, 3.4)) * vec3(.9, 1., .6)) * 1.1);
-				glow += uFlash * (vec3(1.5, 1.6, 2.3) * bolt * 1.6 + .05);
 				float through = exp(-d * dt * 8.5);
 				light += transmittance * (1. - through) * glow;
 				transmittance *= through;
@@ -115,14 +91,17 @@ void main() {
 		light += transmittance * ice * (sunColor * (.35 + .22 * phase2) + ambient * .5 + moonColor);
 		transmittance *= 1. - ice * .8;
 	}
+	// Behind a thundercloud, there is only more of it. No sun and no moon shine through.
+	float deck = uStorm * transmittance * smoothstep(.04, .3, ray.y) * .96;
+	light += deck * ambient * .55;
+	transmittance -= deck;
 	// A closed cover reaches down to the horizon.
 	float cover = smoothstep(.5, .9, uClouds) * (1. - clear) * transmittance;
 	light += cover * mix(sky, vec3(luminance(ambient) + luminance(sunColor) * .12) * vec3(.93, 1., 1.1), mix(.12, .7, smoothstep(-.02, .25, sun.y) + night)) * .85;
 	transmittance -= cover;
 	// Fog and falling rain hide what is far away. Fog drifts in banks.
 	vec3 grey = mix(sky, vec3(luminance(ambient)) * vec3(.95, 1., 1.07), mix(.3, .65, smoothstep(-.02, .25, sun.y))) + town * .6;
-	float bank = textureLod(uNoise, vec3(pixel * vec2(.55, .3) * vec2(uResolution.x / uResolution.y, 1.) + vec2(uDrift * .3, 0.), uTime * .004), 0.).r;
-	float mist = uHaze * smoothstep(1.15 + .7 * uHaze * uHaze, .05, pixel.y + (bank - .5) * .8) * mix(.5, .97, uHaze);
+	float bank, mist = mistAt(pixel, uHaze, bank);
 	light = mix(light, grey * (.8 + .35 * bank) * mix(1., 1.3, uHaze * uHaze), mist);
 	transmittance *= 1. - mist;
 	fragColor = vec4(light, transmittance);

@@ -41,16 +41,19 @@ export function sceneFrom(sample: Sample, sun: SunPosition): Scene {
 	const snow = isSnow(condition) ? intensity(precipitation, 0.8, 0.2) : 0;
 	const rain = isRain(condition) ? intensity(precipitation, 1.6, 0.12) : 0;
 	const wet = Math.max(rain, snow);
+	const storm = condition === 'thunderstorm' ? 1 : 0;
 	return {
 		sunHeight: clamp(Math.sin(sun.elevation * RAD) * 1.35, -0.6, 0.8),
 		sunSide: 0.36 + clamp(sun.hoursFromNoon / 7, -1.1, 1.1) * 0.4, // the text covers the left
 		moon: moonPhase(sample.time),
 		// Rain from a clear sky would look wrong, even if the model reports few clouds.
-		clouds: wet > 0 ? Math.max(sample.clouds, 0.6 + 0.35 * wet) : sample.clouds,
+		// Thunderclouds always tower, and a few gaps between them let the lightning show their shape.
+		clouds: storm ? 0.93 : wet > 0 ? Math.max(sample.clouds, 0.6 + 0.35 * wet) : sample.clouds,
 		rain,
 		snow,
-		haze: condition === 'fog' ? 0.9 : Math.max(rain, snow * 0.6),
-		storm: condition === 'thunderstorm' ? 1 : 0,
+		// Dense rain would hide the thunderclouds.
+		haze: condition === 'fog' ? 0.9 : storm ? rain * 0.4 : Math.max(rain, snow * 0.6),
+		storm,
 		wind: clamp(sample.windSpeed / 12, 0.2, 4)
 	};
 }
