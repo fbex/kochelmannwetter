@@ -57,22 +57,42 @@ body {
 }
 
 /*
- * Safari continues the page behind the status bar with the background colour of the body. At the
- * top that is the sky. Further down the bar covers real content, and the end of the page needs the
- * usual background again.
+ * Safari shows the background colour of the body behind the status bar and the toolbar. It is the
+ * colour of the sky until the horizon has left the page, then the usual one. The element with the
+ * sky names the timeline and says how high its ground is.
  */
-@supports (animation-timeline: scroll()) {
+@supports (animation-timeline: view()) {
 	body {
-		animation: beyond-the-page step-end both;
-		animation-timeline: scroll(root);
-		animation-range: 0 100px;
+		timeline-scope: --sky;
+		animation: below-the-horizon step-end both;
+		animation-timeline: --sky;
+		animation-range: exit-crossing 0% exit-crossing 100%;
 	}
 
-	@keyframes beyond-the-page {
+	/* Phones also show the colour below the end of a short page, where the ground is. */
+	@media (pointer: coarse) {
+		body {
+			animation-name: below-the-horizon, end-of-the-page;
+			animation-timeline: --sky, scroll(root);
+			animation-range:
+				exit-crossing 0% exit-crossing 100%,
+				calc(100% - 24px) 100%;
+			animation-fill-mode: both, forwards;
+		}
+	}
+
+	@keyframes below-the-horizon {
 		from {
 			background-color: var(--sky-edge);
 		}
 
+		to {
+			background-color: var(--background);
+		}
+	}
+
+	@keyframes end-of-the-page {
+		from,
 		to {
 			background-color: var(--background);
 		}

@@ -40,6 +40,8 @@
 		position: relative;
 		padding-block: 14px 92px;
 		background: linear-gradient(var(--sky-edge), #6f8db3);
+		view-timeline: --sky;
+		view-timeline-inset: 40px 0; /* about the height of the ground */
 		color: #fff;
 	}
 

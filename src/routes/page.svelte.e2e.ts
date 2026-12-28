@@ -18,6 +18,7 @@ test('finds a place and shows its weather', async ({ page }) => {
 });
 
 test('continues the sky beyond the upper edge of the page', async ({ page }) => {
+	await page.setViewportSize({ width: 390, height: 700 }); // long enough to leave the sky
 	await chooseMunich(page);
 	await expect(page.locator('canvas.drawn')).toBeVisible();
 	await expect(page.locator('html')).toHaveAttribute('style', /--sky-edge: color\(/);
@@ -30,10 +31,15 @@ test('continues the sky beyond the upper edge of the page', async ({ page }) => 
 			return context.getImageData(0, 0, 1, 1).data[1];
 		});
 
+	const horizon = await page.locator('.horizon').evaluate((it) => it.getBoundingClientRect().top);
+
 	await expect.poll(beyond).toBeLessThan(150);
-	await page.mouse.wheel(0, 400);
+	await page.mouse.wheel(0, horizon - 50);
+	await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(horizon - 60);
+	expect(await beyond()).toBeLessThan(150);
+	await page.mouse.wheel(0, 250);
 	await expect.poll(beyond).toBeGreaterThan(240);
-	await page.mouse.wheel(0, -400);
+	await page.mouse.wheel(0, -200);
 	await expect.poll(beyond).toBeLessThan(150);
 });
 

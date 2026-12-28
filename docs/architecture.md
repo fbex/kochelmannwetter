@@ -104,10 +104,12 @@ The sky has to look sharp on displays with a high pixel density, up to 5K, witho
 
 ### Beyond the upper edge
 
-Safari shows the page behind its transparent status bar. At the top of the page there is nothing to show yet, so it fills the area with the background colour of the body. Only a colour works: WebKit [leaves out images and gradients](https://github.com/WebKit/WebKit/blob/main/Source/WebCore/page/LocalFrameView.cpp) (`documentBackgroundColor`), and Safari 26 and later ignore `theme-color`. The page cannot draw there itself.
+Safari shows the page behind its transparent status bar and toolbar. At the top of the page there is nothing to show yet, so it fills the area with the background colour of the body. Only a colour works: WebKit [leaves out images and gradients](https://github.com/WebKit/WebKit/blob/main/Source/WebCore/page/LocalFrameView.cpp) (`documentBackgroundColor`), and Safari 26 and later ignore `theme-color`. The page cannot draw there itself.
 
 - The renderer reads the average colour of the top row of the sky and hands it to the page as `--sky-edge`, about once per second and more often while the weather changes. Without WebGL, and on the legal pages, it is the first colour of the CSS gradient.
-- The body has this colour only at the top of the page. After 100 pixels, which is more than the height of a status bar, a scroll-driven animation switches to the usual background, because the same colour also shows below the end of the page. Browsers without such animations always use the usual background.
+- The body has this colour until the horizon has left the page. Safari on macOS tints its toolbar with it while the sky lies behind, and on iOS a fast scroll back to the top would otherwise show the old colour for a moment. A scroll-driven animation then switches to the usual background. The element with the sky provides its timeline (`--sky`).
+- The same colour shows below the end of the page. Phones therefore switch there as well, because short pages end before the horizon has left. On macOS the toolbar matters more, so overscrolling a page that ends early shows the colour of the sky for a moment.
+- Browsers without such animations always use the usual background.
 - A short gradient in the same colour covers the upper edge of the sky, so that clouds do not end in a visible line.
 - `.page` paints the background of the page itself on top of the body.
 - The radar covers the whole page. While it is open, the body has the usual background, which is also that of the radar.
