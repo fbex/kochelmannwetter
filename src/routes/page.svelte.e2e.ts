@@ -1,4 +1,5 @@
 import { expect, test, type Locator } from '@playwright/test';
+import airQuality from '../lib/weather/fixtures/air-quality-munich.json' with { type: 'json' };
 import places from '../lib/weather/fixtures/places-muenchen.json' with { type: 'json' };
 import { chooseMunich, mockServices } from './e2e-helpers.ts';
 
@@ -135,6 +136,37 @@ test('says so when alerts are unavailable', async ({ page }) => {
 	await page.route('https://api.brightsky.dev/**', (route) => route.fulfill({ status: 500 }));
 	await chooseMunich(page);
 	await expect(page.getByText('Amtliche Warnungen sind gerade nicht abrufbar.')).toBeVisible();
+	await expect(page.getByText('Leichter Regen, gegen 20 Uhr trocken.')).toBeVisible();
+});
+
+test('shows air quality and mentions pollen only when it matters', async ({ page }) => {
+	await chooseMunich(page);
+	const section = page.locator('section', { hasText: 'Luftqualität' });
+	await expect(section).toContainText('Gut');
+	await expect(section).not.toContainText('Pollen');
+
+	const hourly = {
+		...airQuality.hourly,
+		birch_pollen: Array(24).fill(120),
+		alder_pollen: Array(24).fill(12)
+	};
+	await page.route('https://air-quality-api.open-meteo.com/**', (route) =>
+		route.fulfill({ json: { ...airQuality, hourly } })
+	);
+	await page.reload();
+	await expect(page.getByRole('heading', { name: 'Pollen heute' })).toBeVisible();
+	await expect(section).toContainText('Birke, hoch');
+	await expect(section).toContainText('Erle, mäßig');
+});
+
+test('says so when the air quality is unavailable', async ({ page }) => {
+	await page.route('https://air-quality-api.open-meteo.com/**', (route) =>
+		route.fulfill({ status: 500 })
+	);
+	await chooseMunich(page);
+	const section = page.locator('section', { hasText: 'Luftqualität' });
+	await expect(section.getByRole('heading', { name: 'Luftqualität, Pollen' })).toBeVisible();
+	await expect(section).toContainText('Gerade nicht abrufbar');
 	await expect(page.getByText('Leichter Regen, gegen 20 Uhr trocken.')).toBeVisible();
 });
 

@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
 	describeAge,
+	describeAirQuality,
 	describeAlertPeriod,
 	describeOutlook,
+	describePollen,
 	describeRadarOutlook,
 	describeRate,
 	formatAlertEvent
@@ -80,6 +82,19 @@ describe('descriptions', () => {
 		expect(describeRadarOutlook({ wet: true, until, complete: true }, BERLIN)).toBe(
 			'Niederschlag bis mindestens 23:20 Uhr'
 		);
+	});
+
+	it('names the levels of air quality and pollen', () => {
+		expect([20, 21, 60, 80, 100, 101].map(describeAirQuality)).toEqual([
+			'Gut',
+			'Akzeptabel',
+			'Mäßig',
+			'Schlecht',
+			'Sehr schlecht',
+			'Extrem schlecht'
+		]);
+		expect(describePollen({ kind: 'grass', level: 'high' })).toBe('Gräser, hoch');
+		expect(describePollen({ kind: 'mugwort', level: 'moderate' })).toBe('Beifuß, mäßig');
 	});
 
 	it('names the strength of precipitation', () => {

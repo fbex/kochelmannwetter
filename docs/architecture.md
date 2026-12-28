@@ -1,6 +1,6 @@
 # Architecture
 
-> **Status: in progress.** The base of the app exists: place search, favourites, current weather, forecast, alerts and the rain radar. The retro theme is not built yet. This document is completed when version 1 is finished.
+> **Status: in progress.** The base of the app exists: place search, favourites, current weather, forecast, air quality, pollen, alerts and the rain radar. The retro theme is not built yet. This document is completed when version 1 is finished.
 
 ## Overview
 
@@ -13,7 +13,7 @@ flowchart LR
     UI <--> S[(Local storage)]
     SW[Service worker<br>copy of the app] --> UI
   end
-  A <--> OM[Open-Meteo<br>forecast, place search]
+  A <--> OM[Open-Meteo<br>forecast, air quality, place search]
   A <--> BS[Bright Sky<br>alerts, radar]
   UI --> OF[OpenFreeMap<br>base map of the radar]
 ```
@@ -128,7 +128,8 @@ Safari on iOS 26 and later also shows the page behind the floating toolbar at th
 2. Units, time zones and weather codes are converted here, not in the user interface.
 3. If Bright Sky fails, the forecast stays usable. The user interface then says that alerts are currently unavailable. A failure must never look like "no alerts".
 4. The same goes for the radar: missing or old images must never look like dry weather.
-5. Tests run against recorded responses, not against the live APIs.
+5. Air quality and pollen come from a separate request, so that the forecast neither waits for them nor fails with them.
+6. Tests run against recorded responses, not against the live APIs.
 
 ## Offline use
 
@@ -138,6 +139,7 @@ Safari on iOS 26 and later also shows the page behind the floating toolbar at th
 | No network                             | Keeps the saved forecast and its time and says that there is no connection                                           |
 | Saved forecast older than about 2 days | Shows the error message, because the forecast no longer covers the next 24 hours                                     |
 | Alerts                                 | Are never saved. Until the service answers, the app says that they are being loaded, later that they are unavailable |
+| Air quality and pollen                 | Are never saved. Without an answer, the app says that they are unavailable                                           |
 | Network is back                        | Loads immediately                                                                                                    |
 
 - The forecast is saved in the app's own data model, not as an API response in the service worker. This way its age is known, and the service worker does not need to know the weather services.
