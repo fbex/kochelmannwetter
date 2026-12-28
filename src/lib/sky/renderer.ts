@@ -72,6 +72,8 @@ const SETTLE_FRAMES = 5 * JITTER.length;
 const SLOW_SETTLE_FRAMES = JITTER.length;
 /** Share of a new sample in the clouds. Less noise, but slower changes, the smaller it is. */
 const MIN_BLEND = 0.2;
+/** Share of a new image while the weather changes. Smaller is smoother, but lags behind. */
+const MOVING_BLEND = 0.35;
 /** Speed of the clouds in a light breeze, in heights of the cloud base per second. */
 const DRIFT_SPEED = 0.022;
 /** Clouds drift slowly, so a lower rate looks the same and saves most of the work. */
@@ -245,7 +247,8 @@ export class SkyRenderer {
 
 	setScene(scene: Scene): void {
 		this.#target = scene;
-		this.#settled = Math.min(this.#settled, 1);
+		// A still image jumps to the new weather, a moving one eases towards it.
+		if (this.#still) this.#settled = 0;
 		this.#wake();
 	}
 
@@ -526,7 +529,8 @@ export class SkyRenderer {
 		this.#pass(passes.accumulate, [next.width, next.height], {
 			uJitter: jitter,
 			uDriftStep: this.#driftStep,
-			uBlend: Math.max(MIN_BLEND, 1 / (1 + Math.floor(this.#settled / JITTER.length)))
+			uBlend: Math.max(MIN_BLEND, 1 / (2 + Math.floor(this.#settled / JITTER.length))),
+			uSoft: this.#settled === 0 ? 1 : this.#moving ? MOVING_BLEND : 0
 		});
 		if (scene.rain > 0.02) {
 			// Blurred copies for the view through wet glass.
@@ -537,7 +541,7 @@ export class SkyRenderer {
 		resources.history = [next, previous];
 		this.#driftStep = 0;
 		this.#frameCount++;
-		this.#settled++;
+		this.#settled = this.#moving ? 1 : this.#settled + 1;
 	}
 
 	#drawLens({ passes, atmosphere, history }: Resources): void {

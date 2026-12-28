@@ -69,3 +69,14 @@ float exposure(vec3 sun) {
 }
 /** Each frame draws one cloud pixel in every block of this size. The same as in renderer.ts. */
 const float BLOCK = 3.;
+/** B-spline from four samples. Hides the pixels of an enlarged image and the rest of its noise. */
+vec4 smoothed(sampler2D image, vec2 q) {
+	vec2 size = vec2(textureSize(image, 0)), at = q * size - .5, f = fract(at);
+	at = floor(at);
+	vec2 f2 = f * f, f3 = f2 * f;
+	vec2 w0 = (1. - 3. * f + 3. * f2 - f3) / 6., w1 = (4. - 6. * f2 + 3. * f3) / 6.;
+	vec2 w3 = f3 / 6., w2 = 1. - w0 - w1 - w3, a = w0 + w1, b = w2 + w3;
+	vec2 pa = (at - .5 + w1 / a) / size, pb = (at + 1.5 + w3 / b) / size;
+	return (textureLod(image, vec2(pa.x, pa.y), 0.) * a.x + textureLod(image, vec2(pb.x, pa.y), 0.) * b.x) * a.y +
+				 (textureLod(image, vec2(pa.x, pb.y), 0.) * a.x + textureLod(image, vec2(pb.x, pb.y), 0.) * b.x) * b.y;
+}

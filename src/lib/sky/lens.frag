@@ -5,17 +5,6 @@ out vec4 fragColor;
 uniform sampler2D uAtmosphere, uClouds;
 uniform float uTime, uSunHeight, uSunSide, uMoon, uRain, uSnow, uWind, uFlash, uDark, uWide;
 
-/** B-spline from four samples. Hides the pixels of enlarged clouds and the rest of their noise. */
-vec4 smoothClouds(vec2 q) {
-	vec2 size = vec2(textureSize(uClouds, 0)), at = q * size - .5, f = fract(at);
-	at = floor(at);
-	vec2 f2 = f * f, f3 = f2 * f;
-	vec2 w0 = (1. - 3. * f + 3. * f2 - f3) / 6., w1 = (4. - 6. * f2 + 3. * f3) / 6.;
-	vec2 w3 = f3 / 6., w2 = 1. - w0 - w1 - w3, a = w0 + w1, b = w2 + w3;
-	vec2 pa = (at - .5 + w1 / a) / size, pb = (at + 1.5 + w3 / b) / size;
-	return (textureLod(uClouds, vec2(pa.x, pa.y), 0.) * a.x + textureLod(uClouds, vec2(pb.x, pa.y), 0.) * b.x) * a.y +
-				 (textureLod(uClouds, vec2(pa.x, pb.y), 0.) * a.x + textureLod(uClouds, vec2(pb.x, pb.y), 0.) * b.x) * b.y;
-}
 vec3 stars(vec3 ray, float pixel) {
 	vec2 at = ray.xy / ray.z;
 	vec3 sum = vec3(0.);
@@ -66,7 +55,7 @@ vec3 skyAt(vec2 q, float level, out vec3 disc) {
 	vec3 ray = viewRay(q);
 	vec3 sun = sunDirection(uSunHeight, uSunSide);
 	vec3 color = textureLod(uAtmosphere, q, 0.).rgb;
-	vec4 clouds = level > 0. ? textureLod(uClouds, q, level) : smoothClouds(q);
+	vec4 clouds = level > 0. ? textureLod(uClouds, q, level) : smoothed(uClouds, q);
 	float pixel = 1. / min(uResolution.y, uResolution.x * 1.5);
 	float open = clouds.a * clouds.a;
 
