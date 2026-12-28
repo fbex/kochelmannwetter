@@ -1,16 +1,16 @@
 # Open-Meteo
 
-Main source for the forecast and place search. Verified on 2026-12-27.
+Main source for the forecast, air quality, pollen and place search. Verified on 2026-12-27, air quality on 2026-12-28.
 
-|                           |                                                                                                                                                                                               |
-| ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Key                       | none                                                                                                                                                                                          |
-| Cost                      | free for non-commercial use; ads or subscriptions count as commercial                                                                                                                         |
-| Limits                    | 600 per minute, 5,000 per hour, 10,000 per day, 300,000 per month, per IP address                                                                                                             |
-| Requests from the browser | allowed (`access-control-allow-origin: *`)                                                                                                                                                    |
-| Licence                   | CC BY 4.0, the app must link to the source                                                                                                                                                    |
-| Availability              | no guarantee                                                                                                                                                                                  |
-| Docs                      | [Forecast](https://open-meteo.com/en/docs), [Geocoding](https://open-meteo.com/en/docs/geocoding-api), [Terms](https://open-meteo.com/en/terms), [Pricing](https://open-meteo.com/en/pricing) |
+|                           |                                                                                                                                                                                                                                                              |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Key                       | none                                                                                                                                                                                                                                                         |
+| Cost                      | free for non-commercial use; ads or subscriptions count as commercial                                                                                                                                                                                        |
+| Limits                    | 600 per minute, 5,000 per hour, 10,000 per day, 300,000 per month, per IP address                                                                                                                                                                            |
+| Requests from the browser | allowed (`access-control-allow-origin: *`)                                                                                                                                                                                                                   |
+| Licence                   | CC BY 4.0, the app must link to the source                                                                                                                                                                                                                   |
+| Availability              | no guarantee                                                                                                                                                                                                                                                 |
+| Docs                      | [Forecast](https://open-meteo.com/en/docs), [Air quality](https://open-meteo.com/en/docs/air-quality-api), [Geocoding](https://open-meteo.com/en/docs/geocoding-api), [Terms](https://open-meteo.com/en/terms), [Pricing](https://open-meteo.com/en/pricing) |
 
 The app asks for 72 hours, so that a saved forecast still covers the next 24 hours after two days without a network.
 
@@ -79,6 +79,40 @@ Errors are returned as JSON. Example of an exhausted daily limit:
 ```
 
 This happens quickly on cloud and CI servers, because many users share the same IP address. Never run tests against the live API.
+
+## Air quality and pollen
+
+`GET https://air-quality-api.open-meteo.com/v1/air-quality`
+
+The values come from the Copernicus Atmosphere Monitoring Service (CAMS), which has to be named as the source.
+
+| Parameter               | Value in the app       | Meaning                          |
+| ----------------------- | ---------------------- | -------------------------------- |
+| `latitude`, `longitude` | rounded coordinates    | place                            |
+| `timezone`              | `auto`                 | the day starts at local midnight |
+| `forecast_days`         | `1`                    | today only                       |
+| `current`               | `european_aqi`         | European Air Quality Index       |
+| `hourly`                | six `…_pollen` columns | grains/m³                        |
+
+### Air quality
+
+- The model covers Europe in detail and the rest of the world more coarsely, so every place has a value.
+- The index is the worst of five pollutants: fine particles (PM2.5, PM10), nitrogen dioxide, ozone and sulphur dioxide.
+- Levels: up to 20 good, 40 fair, 60 moderate, 80 poor, 100 very poor, above that extremely poor. The app shows the level in words, because the number means little to most people.
+
+### Pollen
+
+- **Kinds:** alder, birch, grass, mugwort, olive and ragweed. Hazel, ash and rye are missing.
+- **Region:** Europe only. In New York, all values were `null` (2026-12-28).
+- **Season:** outside the season of a kind, the values are `0`, not `null`. In 2026, Munich reached the thresholds below with alder in February and March, birch in April and May, grass from late April to August and mugwort in July and August.
+- **Classes:** the service only returns amounts. The app uses the thresholds of the European Academy of Allergy and Clinical Immunology, as [published with the CAMS forecast](https://climate-adapt.eea.europa.eu/en/observatory/evidence/projections-and-tools/cams-ground-level-pollen-forecast). They apply to the mean of a day, not to single hours.
+
+| Kind                         | Moderate from | High from |
+| ---------------------------- | ------------- | --------- |
+| Alder, birch, mugwort, olive | 10            | 100       |
+| Grass, ragweed               | 3             | 50        |
+
+The app only mentions pollen from "moderate" on. Otherwise it shows nothing at all, for two reasons: most of the year there is nothing to say, and "no pollen" would be wrong while hazel is in bloom or outside of Europe.
 
 ## Place search
 

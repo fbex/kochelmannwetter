@@ -15,7 +15,7 @@ flowchart LR
     UI <--> S[(Local storage)]
     SW[Service worker<br>copy of the app] --> UI
   end
-  A <--> OM[Open-Meteo<br>forecast, place search]
+  A <--> OM[Open-Meteo<br>forecast, air quality, place search]
   A <--> BS[Bright Sky<br>alerts, radar]
   UI --> OF[OpenFreeMap<br>base map of the radar]
 ```
@@ -82,6 +82,8 @@ Failures are part of the model, in two forms:
 | Forecast      | Throws a `WeatherError` with the reason `rate-limited`, `network` or `service`                 | Without a forecast there is nothing to show                |
 | Alerts, radar | Return `ok`, `not-covered` or `unavailable`. They only throw when the caller cancels a request | The page has to handle each case, and TypeScript checks it |
 
+Air quality and pollen behave like alerts, but without `not-covered`: the index exists for every place, and pollen is a list of the kinds with a relevant amount. An empty list does not mean that there is none, see [Open-Meteo](apis/open-meteo.md#pollen).
+
 `src/lib/weather/timeline.ts` answers what the weather is at any moment. `sampleAt` interpolates between the hours, prefers the current values close to now, and lets the 15-minute precipitation overrule an hour that is reported as dry. The temperature curve, the text and the sky all use it, so they cannot contradict each other.
 
 ## From a visit to the forecast
@@ -107,24 +109,30 @@ sequenceDiagram
     A->>W: Bright Sky
     W-->>A: Response
     A-->>P: AlertResult
+  and Air quality
+    P->>A: fetchAirQuality
+    A->>W: Open-Meteo
+    W-->>A: Response
+    A-->>P: AirQualityResult
   end
 ```
 
 1. The page is built once for all visitors, so it cannot contain a place. Local storage is read after the page has started in the browser (`onMount`). Without a stored place, the page asks for one and loads nothing.
-2. Forecast and alerts load independently. Slow or missing alerts never hold back the forecast.
+2. Forecast, alerts and air quality load independently. Slow or missing alerts or air quality never hold back the forecast.
 3. Choosing another place cancels the requests of the previous one (`AbortController`). A late answer can therefore never show up under the wrong name.
 4. Once per minute, and when the tab or the network comes back, the page moves "now" forward. It loads again if the last successful answer is older than 15 minutes, because Open-Meteo updates its current values that often. After a failure, this means another try every minute. Hidden tabs load nothing.
 5. The open radar checks once per minute as well and loads new images after 5 minutes, the interval of the measurements.
 
 The class `Weather` in `src/lib/state/weather.svelte.ts` holds the result:
 
-| Field      | Meaning                                                                                              |
-| ---------- | ---------------------------------------------------------------------------------------------------- |
-| `forecast` | What the page shows. Survives a failed update as long as it covers the next 24 hours                 |
-| `saved`    | The forecast comes from an earlier visit and is not confirmed yet, so the page shows its time        |
-| `alerts`   | `null` while loading, which is not the same as "no alerts"                                           |
-| `error`    | Why the last attempt failed. Together with a forecast it is a note, without one it is the whole page |
-| `loading`  | A request is running                                                                                 |
+| Field        | Meaning                                                                                              |
+| ------------ | ---------------------------------------------------------------------------------------------------- |
+| `forecast`   | What the page shows. Survives a failed update as long as it covers the next 24 hours                 |
+| `saved`      | The forecast comes from an earlier visit and is not confirmed yet, so the page shows its time        |
+| `alerts`     | `null` while loading, which is not the same as "no alerts"                                           |
+| `airQuality` | Air quality and pollen, `null` while loading                                                         |
+| `error`      | Why the last attempt failed. Together with a forecast it is a note, without one it is the whole page |
+| `loading`    | A request is running                                                                                 |
 
 ### Local storage
 
@@ -235,7 +243,8 @@ Safari on iOS 26 and later also shows the page behind the floating toolbar at th
 2. Units, time zones and weather codes are converted here, not in the user interface.
 3. If Bright Sky fails, the forecast stays usable. The user interface then says that alerts are currently unavailable. A failure must never look like "no alerts".
 4. The same goes for the radar: missing or old images must never look like dry weather.
-5. Tests run against recorded responses, not against the live APIs.
+5. Air quality and pollen come from a separate request, so that the forecast neither waits for them nor fails with them.
+6. Tests run against recorded responses, not against the live APIs.
 
 ## Offline use
 
@@ -245,6 +254,7 @@ Safari on iOS 26 and later also shows the page behind the floating toolbar at th
 | No network                             | Keeps the saved forecast and its time and says that there is no connection                                           |
 | Saved forecast older than about 2 days | Shows the error message, because the forecast no longer covers the next 24 hours                                     |
 | Alerts                                 | Are never saved. Until the service answers, the app says that they are being loaded, later that they are unavailable |
+| Air quality and pollen                 | Are never saved. Without an answer, the app says that they are unavailable                                           |
 | Network is back                        | Loads immediately                                                                                                    |
 
 - The forecast is saved in the app's own data model, not as an API response in the service worker. This way its age is known, and the service worker does not need to know the weather services.
@@ -294,6 +304,7 @@ The app icons in `static/icons/` are rendered from `src/lib/assets/app-icon.svg`
 
 - **Change to or from summer time:** the app uses one time difference for the whole forecast. While a clock change lies within the forecast, times after it can be off by an hour.
 - **Alerts and radar** exist for Germany only.
+- **Pollen** exists for Europe only and lacks hazel, ash and rye.
 - **The own location has no place name**, because no service in use offers one for coordinates.
 - **All services are free and give no guarantee.** Each can fail on its own, and the rest of the app keeps working. Only without the forecast there is nothing left but the last saved one.
 

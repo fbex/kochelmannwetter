@@ -1,5 +1,12 @@
 /** German descriptions of the weather. */
-import type { Condition, Place, WeatherAlert, WeatherErrorReason } from '../weather/types.ts';
+import type {
+	Condition,
+	Place,
+	Pollen,
+	PollenKind,
+	WeatherAlert,
+	WeatherErrorReason
+} from '../weather/types.ts';
 import { WET_RATE, type RadarOutlook } from '../weather/radar.ts';
 import type { NextChange } from '../weather/timeline.ts';
 import { formatDay, formatTime, localDate, nearestHour } from './format.ts';
@@ -60,6 +67,29 @@ export function describeRate(rate: number): string {
 	if (rate < 50) return 'starker Niederschlag';
 	return 'sehr starker Niederschlag';
 }
+
+/** Levels of the European Air Quality Index. */
+export function describeAirQuality(index: number): string {
+	if (index <= 20) return 'Gut';
+	if (index <= 40) return 'Akzeptabel';
+	if (index <= 60) return 'Mäßig';
+	if (index <= 80) return 'Schlecht';
+	if (index <= 100) return 'Sehr schlecht';
+	return 'Extrem schlecht';
+}
+
+const POLLEN_KINDS: Record<PollenKind, string> = {
+	alder: 'Erle',
+	birch: 'Birke',
+	grass: 'Gräser',
+	mugwort: 'Beifuß',
+	olive: 'Olive',
+	ragweed: 'Ambrosia'
+};
+
+/** For example "Birke, hoch". */
+export const describePollen = ({ kind, level }: Pollen): string =>
+	`${POLLEN_KINDS[kind]}, ${level === 'high' ? 'hoch' : 'mäßig'}`;
 
 const moment = (time: number, now: number, utcOffsetSeconds: number) => {
 	const day = formatDay(localDate(time, utcOffsetSeconds), localDate(now, utcOffsetSeconds));

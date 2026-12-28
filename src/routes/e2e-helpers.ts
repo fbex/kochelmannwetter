@@ -1,4 +1,5 @@
 import type { Page } from '@playwright/test';
+import airQuality from '../lib/weather/fixtures/air-quality-munich.json' with { type: 'json' };
 import alerts from '../lib/weather/fixtures/alerts-munich.json' with { type: 'json' };
 import forecast from '../lib/weather/fixtures/forecast-munich.json' with { type: 'json' };
 import places from '../lib/weather/fixtures/places-muenchen.json' with { type: 'json' };
@@ -10,6 +11,9 @@ export async function mockServices(page: Page) {
 		route.fulfill({ json: places })
 	);
 	await page.route('https://api.open-meteo.com/**', (route) => route.fulfill({ json: forecast }));
+	await page.route('https://air-quality-api.open-meteo.com/**', (route) =>
+		route.fulfill({ json: airQuality })
+	);
 	await page.route('https://api.brightsky.dev/**', (route) => route.fulfill({ json: alerts }));
 }
 
