@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { describeAge } from '#lib/format/describe.ts';
+	import { describeAge, describeAirQuality, describePollen } from '#lib/format/describe.ts';
 	import {
 		formatDuration,
 		formatNumber,
@@ -9,7 +9,7 @@
 		formatWindDirection
 	} from '#lib/format/format.ts';
 	import { daylightKind } from '#lib/weather/sun.ts';
-	import type { Forecast, Place } from '#lib/weather/types.ts';
+	import type { AirQualityResult, Forecast, Place } from '#lib/weather/types.ts';
 
 	const HOUR = 3_600_000;
 
@@ -17,11 +17,19 @@
 		forecast,
 		place,
 		today,
-		now
-	}: { forecast: Forecast; place: Place; today: string; now: number } = $props();
+		now,
+		airQuality
+	}: {
+		forecast: Forecast;
+		place: Place;
+		today: string;
+		now: number;
+		airQuality: AirQualityResult | null;
+	} = $props();
 
 	const current = $derived(forecast.current);
 	const day = $derived(forecast.daily.find(({ date }) => date === today) ?? forecast.daily[0]);
+	const pollen = $derived(airQuality?.status === 'ok' ? airQuality.pollen : []);
 	const daylight = $derived(daylightKind(now, place.latitude));
 	/** Wind and humidity are measured, not forecast, so old values name their time. */
 	const age = $derived(
@@ -41,6 +49,8 @@
 	const COMPASS = Array.from({ length: 36 }, (_, i) => i * 10);
 	/** The scale of the World Health Organization ends at 11 and more. */
 	const UV_MAX = 11;
+	/** The European index calls everything above extremely poor. */
+	const AIR_MAX = 100;
 </script>
 
 <section>
@@ -110,6 +120,29 @@
 				></div>
 			</div>
 		{/if}
+		<div>
+			<h3>Luftqualität{airQuality?.status === 'unavailable' ? ', Pollen' : ''}</h3>
+			{#if airQuality?.status === 'ok'}
+				<p>{describeAirQuality(airQuality.index)}</p>
+				<div
+					class="scale air"
+					style:--value={Math.min(airQuality.index / AIR_MAX, 1)}
+					aria-hidden="true"
+				></div>
+			{:else}
+				<small>{airQuality ? 'Gerade nicht abrufbar' : 'Wird abgerufen …'}</small>
+			{/if}
+		</div>
+		<!-- Only appears when it matters. An empty list must not read as "no pollen", see docs/apis/open-meteo.md. -->
+		{#if pollen.length > 0}
+			<div>
+				<h3>Pollen heute</h3>
+				<p>{describePollen(pollen[0])}</p>
+				{#each pollen.slice(1) as other (other.kind)}
+					<small>{describePollen(other)}</small>
+				{/each}
+			</div>
+		{/if}
 	</div>
 </section>
 
@@ -133,7 +166,7 @@
 	.scales {
 		grid-template-columns: repeat(2, minmax(0, 1fr));
 		align-items: start;
-		gap: 32px;
+		gap: 26px 32px;
 	}
 
 	h3 {
@@ -256,6 +289,17 @@
 		background: var(--background);
 		box-shadow: 0 0 0 2px var(--background);
 		translate: -50% -50%;
+	}
+
+	.air {
+		background: linear-gradient(
+			90deg in oklch,
+			oklch(0.76 0.17 148),
+			oklch(0.84 0.17 95) 40%,
+			oklch(0.72 0.19 50) 65%,
+			oklch(0.6 0.22 20) 85%,
+			oklch(0.5 0.19 0)
+		);
 	}
 
 	.humidity {

@@ -50,15 +50,15 @@
 </section>
 
 <section>
-	<h2>Vorhersage und Ortssuche</h2>
+	<h2>Vorhersage, Luft und Ortssuche</h2>
 	<div>
 		<p>
-			Beides kommt von der OpenMeteo GmbH in der Schweiz. Für die Vorhersage sendet dein Browser die
-			Koordinaten des Ortes, auf zwei Nachkommastellen gerundet, also auf etwa einen Kilometer
-			genau. Bei der Ortssuche sendet er den eingegebenen Text schon während des Tippens, ab zwei
-			Zeichen. Open-Meteo sieht dabei auch deine IP-Adresse. Hast du schon einen Ort gewählt,
-			verbindet sich die App gleich beim Öffnen mit Open-Meteo, sonst erst, wenn du suchst oder
-			deinen Standort verwendest.
+			Alles drei kommt von der OpenMeteo GmbH in der Schweiz. Für die Vorhersage und für
+			Luftqualität und Pollen sendet dein Browser jeweils die Koordinaten des Ortes, auf zwei
+			Nachkommastellen gerundet, also auf etwa einen Kilometer genau. Bei der Ortssuche sendet er
+			den eingegebenen Text schon während des Tippens, ab zwei Zeichen. Open-Meteo sieht dabei auch
+			deine IP-Adresse. Hast du schon einen Ort gewählt, verbindet sich die App gleich beim Öffnen
+			mit Open-Meteo, sonst erst, wenn du suchst oder deinen Standort verwendest.
 		</p>
 		<p>
 			Open-Meteo speichert nach eigenen Angaben Protokolle, die IP-Adressen und Koordinaten

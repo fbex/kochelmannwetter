@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import airQuality from '../lib/weather/fixtures/air-quality-munich.json' with { type: 'json' };
 import alerts from '../lib/weather/fixtures/alerts-munich.json' with { type: 'json' };
 import forecast from '../lib/weather/fixtures/forecast-munich.json' with { type: 'json' };
 import radar from '../lib/weather/fixtures/radar-celle.json' with { type: 'json' };
@@ -18,6 +19,9 @@ async function mockServices(page: Page) {
 	// The moment at which the radar response was recorded.
 	await page.clock.setFixedTime('2026-12-27T22:13:00Z');
 	await page.route('https://api.open-meteo.com/**', (route) => route.fulfill({ json: forecast }));
+	await page.route('https://air-quality-api.open-meteo.com/**', (route) =>
+		route.fulfill({ json: airQuality })
+	);
 	await page.route('https://api.brightsky.dev/**', (route) => route.fulfill({ json: alerts }));
 	await page.route('https://api.brightsky.dev/radar?**', (route) => route.fulfill({ json: radar }));
 	await page.route('https://tiles.openfreemap.org/**', (route) =>

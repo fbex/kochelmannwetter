@@ -101,6 +101,26 @@ export interface WeatherAlert {
 export type AlertResult =
 	{ status: 'ok'; alerts: WeatherAlert[] } | { status: 'not-covered' } | { status: 'unavailable' };
 
+export type PollenKind = 'alder' | 'birch' | 'grass' | 'mugwort' | 'olive' | 'ragweed';
+
+export interface Pollen {
+	kind: PollenKind;
+	level: 'moderate' | 'high';
+}
+
+export type AirQualityResult =
+	| {
+			status: 'ok';
+			/** European Air Quality Index: 0 is the cleanest, more than 100 extremely poor. */
+			index: number;
+			/**
+			 * Kinds with a relevant amount today, the strongest first. An empty list does not mean clean
+			 * air: the service knows six kinds and only covers Europe.
+			 */
+			pollen: Pollen[];
+	  }
+	| { status: 'unavailable' };
+
 /** Precipitation around a place at one moment. */
 export interface RadarFrame {
 	time: number;
