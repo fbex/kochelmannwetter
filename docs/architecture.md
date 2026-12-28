@@ -67,6 +67,16 @@ flowchart TD
 - `sky`, `radar`, `format` and `state` do not know each other. Components and the page connect them.
 - The page also imports directly from the lower layers, which the drawing leaves out.
 
+`src/routes/(app)/+layout.svelte` is the page that this document speaks of. It only connects the parts and opens the dialogs:
+
+| Part                                   | Task                                                                                             |
+| -------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| `View` in `state/view.svelte.ts`       | What is shown: the place, also one from a link, its weather and the chosen moment                |
+| `momentAt` in `components/moment.ts`   | Text and sky of the chosen moment                                                                |
+| `format/describe.ts`                   | Texts about alerts and about missing or old data                                                 |
+| `UsualLook.svelte`, `Retro.svelte`     | One for each look. They show what they are given and report clicks, but keep no state of the app |
+| `LinkPreview.svelte`, `Credits.svelte` | Preview for messengers, and the sources at the end of the page in both looks                     |
+
 ## Data model
 
 `src/lib/weather/types.ts` defines everything the user interface knows about the weather.
@@ -153,7 +163,7 @@ All keys start with `kochelmannwetter:`.
 
 ### How Svelte is used
 
-- **State lives in classes** with runes (`$state`, `$derived`), in files that end with `.svelte.ts`. The page creates one instance of each and hands values down as props. There are no global stores, so it is always visible where a value comes from.
+- **State lives in classes** with runes (`$state`, `$derived`), in files that end with `.svelte.ts`. The page creates `Theme` and `View`, which holds the places and their weather, and hands values down as props. There are no global stores, so it is always visible where a value comes from.
 - **Weather data uses `$state.raw`.** It is only ever replaced as a whole. Plain `$state` would wrap every single value to notice changes that never happen.
 - **What can be calculated is not stored.** The page keeps the chosen hour, and `$derived` turns it into text, sky and curve.
 - **Attachments** (`{@attach …}`) connect code that draws by itself, such as the sky and the map, to an element. They create it, and the returned function removes it. Effects inside pass on new values without starting over.
@@ -191,7 +201,7 @@ The overview shows the favourites and the selected place at the same moment. Eac
 
 ## Retro look
 
-`/retro` shows the app as a homepage of the nineties, after the [old page](#old-page). It is a second look for the same app, not a second app: the page keeps the state, the addresses, the dialogs and all texts about failures, and `src/lib/retro/Retro.svelte` only shows them differently.
+`/retro` shows the app as a homepage of the nineties, after the [old page](#old-page). It is a second look for the same app, not a second app: the page keeps the state, the addresses, the dialogs and all texts about failures, and `src/lib/retro/Retro.svelte` only shows them differently. Its counterpart is `src/lib/components/UsualLook.svelte`.
 
 - **The address decides**, so the look can be shared, also with a place: `/retro#stuttgart-2825297`. Nothing is stored, and the start page always has the usual look. `(app)/+layout.svelte` draws the app for both addresses, so changing the look keeps the place and the moment. The pages below it are empty.
 - **Only `/retro` loads the code.** Its `+page.ts` imports `src/lib/retro/` and hands it to the layout. A dynamic import would hide the code from the page, and with it from the offline copy. Visitors of the usual look load neither its code nor its font. The offline copy contains both looks.
@@ -361,10 +371,10 @@ Messengers and social networks show a preview of a shared link. They read the de
 
 ## Tests
 
-| Kind          | Files                        | Covers                                                                                           |
-| ------------- | ---------------------------- | ------------------------------------------------------------------------------------------------ |
-| Unit tests    | `*.spec.ts` next to the code | Logic without a browser: adapter, formats, colour scales and the mapping from weather to sky     |
-| Browser tests | `src/routes/*.e2e.ts`        | What a user can do, in the production build: main page, overview, radar, retro look, offline use |
+| Kind          | Files                        | Covers                                                                                                        |
+| ------------- | ---------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| Unit tests    | `*.spec.ts` next to the code | Logic without a browser: adapter, formats, colour scales, the shown place and the mapping from weather to sky |
+| Browser tests | `src/routes/*.e2e.ts`        | What a user can do, in the production build: main page, overview, radar, retro look, offline use              |
 
 - Nothing calls the live services. Unit tests pass the recorded responses to the adapter through its `fetch` option. Browser tests intercept the requests (`src/routes/e2e-helpers.ts`) and set the clock to the time of the recording.
 - The offline tests are the only ones that allow the service worker. In the others, it would answer from its copy and fill it on every page load.
@@ -433,8 +443,8 @@ Reconsider this as soon as an API requires a secret key or a proxy, push alerts 
 
 ### Coverage only for the logic
 
-- Vitest requires 90 % line coverage for the weather adapter, the formats, the mapping from weather to sky and the colour scale of the radar. This code needs no browser and is cheap to test.
-- Components, state and the renderer have no minimum. The browser tests cover them by what a user can do. Merging both kinds of coverage would need code of our own and says little about the quality of the tests.
+- Vitest requires 90 % line coverage for the weather adapter, the formats, the mapping from weather to sky, the colour scale of the radar, the chosen moment and the class `View`. This code needs no browser and is cheap to test.
+- Components, the rest of the state and the renderer have no minimum. The browser tests cover them by what a user can do. Merging both kinds of coverage would need code of our own and says little about the quality of the tests.
 
 ### Browser tests with reduced motion
 
