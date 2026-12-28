@@ -72,7 +72,7 @@ The sky has to look sharp on displays with a high pixel density, up to 5K, witho
 | `lens`       | Display, at most 15 megapixels | Draws sun, moon, stars, rain, snow and grading at the full resolution of the display |
 
 - Clouds are the expensive part. Each frame calculates only a ninth of their pixels. The accumulate pass moves the earlier ones along with the wind, so nothing smears.
-- While the weather changes, for example when someone drags the time slider, earlier pixels no longer fit. Until it settles, each frame is enlarged smoothly and blended as a whole. The clouds are softer for that moment, but never show a pixel pattern.
+- While the weather changes, for example when someone drags the time slider, earlier pixels no longer fit. Until it settles, each frame is enlarged smoothly and blended as a whole. The clouds are softer for that moment, but show no coarse pixels. A paused sky has only one frame to show at first, so thin clouds can look slightly grainy there.
 - The sun is added after the sky behind the text has been darkened. Its glare fades out from the edge of the disc, because a hard edge between extreme brightness and the sky cannot be drawn smoothly.
 - Brightness beyond white has to survive until the last pass, so the textures use 16-bit floats. Browsers that cannot draw into them show the CSS gradient.
 - On displays with a wide colour range (P3), the canvas uses it.
