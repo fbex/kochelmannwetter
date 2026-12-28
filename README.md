@@ -34,3 +34,7 @@ See [docs](docs/README.md) for the architecture and the weather APIs.
 ## Data
 
 Weather data by [Open-Meteo](https://open-meteo.com/) (CC BY 4.0), alerts and radar by [Deutscher Wetterdienst](https://www.dwd.de/) through [Bright Sky](https://brightsky.dev/). Map by [OpenFreeMap](https://openfreemap.org/), [© OpenMapTiles](https://www.openmaptiles.org/), data from [OpenStreetMap](https://www.openstreetmap.org/copyright).
+
+## License
+
+The code is available under the [MIT License](LICENSE). It does not cover the weather and map data, including the recorded responses in `src/lib/weather/fixtures/`: the terms of the providers under [Data](#data) apply. If you run your own copy, note that the free access to Open-Meteo is [for non-commercial use only](https://open-meteo.com/en/terms). The font Mona Sans is under the [SIL Open Font License](https://github.com/github/mona-sans).

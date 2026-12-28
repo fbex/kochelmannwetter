@@ -159,6 +159,13 @@ test('links the legal pages and leads back to the weather', async ({ page }) => 
 	}
 });
 
+test('links the source code', async ({ page }) => {
+	await expect(page.getByRole('link', { name: 'Open Source auf GitHub' })).toHaveAttribute(
+		'href',
+		/^https:\/\/github\.com\//
+	);
+});
+
 test('keeps the details of the operator out of search engines', async ({ request }) => {
 	for (const path of ['/impressum', '/datenschutz', '/impressum/__data.json']) {
 		const response = await request.get(path);

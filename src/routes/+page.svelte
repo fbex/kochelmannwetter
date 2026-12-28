@@ -11,6 +11,7 @@
 	import RadarDialog from '#lib/components/RadarDialog.svelte';
 	import SearchDialog from '#lib/components/SearchDialog.svelte';
 	import Sky from '#lib/components/Sky.svelte';
+	import SourceLink from '#lib/components/SourceLink.svelte';
 	import {
 		describeAge,
 		describeAlertPeriod,
@@ -297,7 +298,10 @@
 		<a href="https://brightsky.dev/">Bright Sky</a>. Deine IP-Adresse und der gerundete Ort gehen
 		direkt an diese Dienste.
 	</p>
-	<LegalLinks />
+	<div class="links">
+		<LegalLinks />
+		<SourceLink />
+	</div>
 </footer>
 
 {#if openDialog === 'search'}
@@ -465,8 +469,14 @@
 	}
 
 	footer p {
-		max-width: 52em;
+		max-width: 48em;
 		margin: 0;
+	}
+
+	.links {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0 24px;
 	}
 
 	@media (max-width: 780px) {
