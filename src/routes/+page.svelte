@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onMount, tick } from 'svelte';
+	import { flushSync, onMount, tick } from 'svelte';
 	import { SITE_ORIGIN } from '$app/env/public';
 	import { MediaQuery } from 'svelte/reactivity';
 	import { goto } from '$app/navigation';
@@ -10,6 +10,7 @@
 	import Horizon from '#lib/components/Horizon.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import LegalLinks from '#lib/components/LegalLinks.svelte';
+	import Overview from '#lib/components/Overview.svelte';
 	import PlaceTabs from '#lib/components/PlaceTabs.svelte';
 	import RadarDialog from '#lib/components/RadarDialog.svelte';
 	import SearchDialog from '#lib/components/SearchDialog.svelte';
@@ -32,6 +33,7 @@
 	} from '#lib/format/format.ts';
 	import { placeHash, placeIdFromHash } from '#lib/format/place-link.ts';
 	import { IDLE_SCENE, sceneFrom } from '#lib/sky/scene.ts';
+	import { OverviewWeather } from '#lib/state/overview-weather.svelte.ts';
 	import { HERE_ID, Places } from '#lib/state/places.svelte.ts';
 	import { Theme } from '#lib/state/theme.svelte.ts';
 	import { Weather } from '#lib/state/weather.svelte.ts';
@@ -46,6 +48,7 @@
 	const places = new Places();
 	const theme = new Theme();
 	const weather = new Weather();
+	const overviewWeather = new OverviewWeather();
 	const reducedMotion = new MediaQuery('(prefers-reduced-motion: reduce)', false);
 
 	/** False in the prerendered page, which cannot know the stored places. */
@@ -54,6 +57,9 @@
 	/** Hours between now and the moment the page shows. */
 	let hours = $state(0);
 	let openDialog = $state<'search' | 'alerts' | 'radar' | null>(null);
+	let overviewOpen = $state(false);
+	/** Id of the place whose strip in the overview turns into the full view and back. */
+	let growing = $state<string | null>(null);
 	/** Follows the system setting until the user presses the button. */
 	let paused = $derived(reducedMotion.current);
 	let searchButton = $state<HTMLButtonElement>();
@@ -127,6 +133,7 @@
 			now = Date.now();
 			if (place) weather.refresh(place);
 			else if (link === 'network') void openLink();
+			if (overviewOpen) overviewWeather.refresh(places.tabs);
 		};
 		const timer = setInterval(update, MINUTE);
 		document.addEventListener('visibilitychange', update);
@@ -137,6 +144,7 @@
 			window.removeEventListener('online', update);
 			linkController?.abort();
 			weather.cancel();
+			overviewWeather.cancel();
 		};
 	});
 
@@ -154,6 +162,7 @@
 		linkController = controller;
 		weather.cancel();
 		openDialog = null;
+		overviewOpen = false;
 		if (!location.hash) {
 			// Back to an entry in the history from before a place had an address.
 			link = null;
@@ -186,12 +195,52 @@
 
 	function select(next: Place) {
 		void closeDialog();
+		overviewOpen = false;
+		hours = 0;
+		show(next);
+	}
+
+	function show(next: Place) {
 		linkController?.abort();
 		link = null;
-		hours = 0;
 		now = Date.now();
+		// Before the place changes, because that deletes what is known about the own location.
+		const loaded = overviewWeather.fresh(next);
 		places.select(next);
-		void weather.load(next);
+		if (loaded) weather.show(next, loaded);
+		else void weather.load(next);
+	}
+
+	/** The sky of the chosen place grows out of its strip and shrinks back into it. */
+	function morph(update: () => void) {
+		if (reducedMotion.current || !('startViewTransition' in document)) update();
+		else document.startViewTransition(() => flushSync(update));
+	}
+
+	function openOverview() {
+		scrollTo(0, 0);
+		now = Date.now();
+		if (place && weather.loaded) overviewWeather.remember(place, weather.loaded);
+		overviewWeather.refresh(places.tabs);
+		growing = place?.id ?? null;
+		morph(() => (overviewOpen = true));
+	}
+
+	function closeOverview() {
+		if (!overviewOpen) return;
+		overviewWeather.cancel();
+		morph(() => (overviewOpen = false));
+	}
+
+	/** Keeps the chosen moment. */
+	function openFromOverview(next: Place) {
+		// The strip needs its name before the browser takes the first picture.
+		flushSync(() => (growing = next.id));
+		overviewWeather.cancel();
+		morph(() => {
+			overviewOpen = false;
+			if (next.id !== place?.id) show(next);
+		});
 	}
 
 	async function closeDialog() {
@@ -240,15 +289,30 @@
 </svelte:head>
 
 <main>
-	<div class={['hero', { full: ready && !moment && !loading }]}>
+	<div
+		class={['hero', { full: ready && !moment && !loading }]}
+		style:view-transition-name={overviewOpen ? null : 'sky'}
+	>
 		<Sky
 			scene={moment?.scene ?? IDLE_SCENE}
 			dark={theme.dark}
-			paused={paused || openDialog === 'radar'}
+			paused={paused || overviewOpen || openDialog === 'radar'}
 		/>
 		<div class="page-width">
 			<header>
-				<PlaceTabs places={places.tabs} selected={place} onselect={select} />
+				{#if places.tabs.length > 1}
+					<button
+						class="all-places"
+						aria-label="{place ? `${place.name}, alle` : 'Alle'} Orte im Überblick"
+						onclick={openOverview}
+					>
+						<Icon name="overview" />
+						<span>{place?.name ?? 'Orte'}</span>
+					</button>
+				{/if}
+				<div class={['tabs', { several: places.tabs.length > 1 }]}>
+					<PlaceTabs places={places.tabs} selected={place} onselect={select} />
+				</div>
 				{#if place && place.id !== HERE_ID}
 					<button
 						class="tool"
@@ -412,6 +476,22 @@
 	</div>
 </footer>
 
+{#if overviewOpen}
+	<Overview
+		places={places.tabs}
+		weatherOf={(shown: Place) => overviewWeather.of(shown)}
+		{now}
+		bind:hours
+		dark={theme.dark}
+		{paused}
+		{growing}
+		onselect={openFromOverview}
+		onsearch={() => (openDialog = 'search')}
+		onpause={() => (paused = !paused)}
+		ontheme={() => theme.toggle()}
+		onclose={closeOverview}
+	/>
+{/if}
 {#if openDialog === 'search'}
 	<SearchDialog onselect={select} onclose={closeDialog} />
 {:else if openDialog === 'alerts' && forecast}
@@ -451,6 +531,26 @@
 		align-items: center;
 		gap: 4px 12px;
 		padding-top: 14px;
+	}
+
+	.tabs {
+		display: flex;
+		flex: 1;
+	}
+
+	.all-places {
+		display: flex;
+		gap: 9px;
+		align-items: center;
+		min-width: 44px;
+		height: 44px;
+		margin-left: -11px;
+		padding-inline: 11px;
+	}
+
+	/* The tabs next to it show the name. */
+	.all-places span {
+		display: none;
 	}
 
 	.tool {
@@ -589,6 +689,24 @@
 		gap: 0 24px;
 	}
 
+	:global(::view-transition-group(sky)) {
+		animation-duration: 0.55s;
+		animation-timing-function: cubic-bezier(0.3, 0.8, 0.2, 1);
+	}
+
+	/* Strip and full view have different proportions. Cropped, neither of them looks squeezed. */
+	:global(::view-transition-old(sky)),
+	:global(::view-transition-new(sky)) {
+		height: 100%;
+		object-fit: cover;
+		object-position: 50% 0;
+	}
+
+	/* Gone before it is so large that its text covers the new one. */
+	:global(::view-transition-old(sky)) {
+		animation-duration: 0.18s;
+	}
+
 	@media (max-width: 780px) {
 		.overview {
 			grid-template-columns: minmax(0, 1fr);
@@ -596,6 +714,24 @@
 
 		header {
 			gap: 0;
+		}
+
+		/* Phones have no room for the tabs. The button names the place and leads to all others. */
+		.several {
+			display: none;
+		}
+
+		.all-places {
+			flex: 1;
+		}
+
+		.all-places span {
+			display: block;
+			overflow: hidden;
+			font-size: 18px;
+			font-weight: 650;
+			text-overflow: ellipsis;
+			white-space: nowrap;
 		}
 
 		.now {

@@ -13,7 +13,18 @@ import { coversTimeline } from '../weather/timeline.ts';
 import { loadForecast, saveForecast } from './forecasts.ts';
 
 /** Open-Meteo updates its current values every 15 minutes. */
-const MAX_AGE = 15 * 60_000;
+export const MAX_AGE = 15 * 60_000;
+
+/** An answer of the weather services from this visit. */
+export interface LoadedWeather {
+	forecast: Forecast;
+	alerts: AlertResult;
+	loadedAt: number;
+}
+
+/** Tells whether two places need different weather. "Mein Standort" keeps its id when it moves. */
+export const weatherKey = ({ id, latitude, longitude }: Place): string =>
+	`${id}:${latitude}:${longitude}`;
 
 /** Loads the weather for one place at a time. A new request cancels the previous one. */
 export class Weather {
@@ -31,6 +42,28 @@ export class Weather {
 	#placeKey: string | null = null;
 	#loadedAt = 0;
 
+	/** What the overview does not have to load again. Null if something is missing or failed. */
+	get loaded(): LoadedWeather | null {
+		const { forecast, alerts, saved, error } = this;
+		if (!forecast || saved || error || !alerts || alerts.status === 'unavailable') return null;
+		return { forecast, alerts, loadedAt: this.#loadedAt };
+	}
+
+	/** Shows weather that the overview has already loaded. */
+	show(place: Place, { forecast, alerts, loadedAt }: LoadedWeather): void {
+		this.#controller?.abort();
+		this.#controller = new AbortController();
+		this.forecast = forecast;
+		this.saved = false;
+		this.alerts = alerts;
+		this.airQuality = null;
+		this.error = null;
+		this.loading = false;
+		this.#placeKey = weatherKey(place);
+		this.#loadedAt = loadedAt;
+		this.#loadAirQuality(place, this.#controller.signal);
+	}
+
 	async load(place: Place): Promise<void> {
 		this.#controller?.abort();
 		const controller = new AbortController();
@@ -38,7 +71,7 @@ export class Weather {
 		const { signal } = controller;
 
 		// Keep showing the old values during a refresh, but never those of another place.
-		const placeKey = `${place.id}:${place.latitude}:${place.longitude}`;
+		const placeKey = weatherKey(place);
 		if (this.#placeKey !== placeKey) {
 			this.forecast = loadForecast(place, Date.now());
 			this.saved = this.forecast !== null;
@@ -59,12 +92,7 @@ export class Weather {
 			() => {} // only rejects when aborted
 		);
 
-		void fetchAirQuality(place, { signal }).then(
-			(airQuality) => {
-				if (!signal.aborted) this.airQuality = airQuality;
-			},
-			() => {} // only rejects when aborted
-		);
+		this.#loadAirQuality(place, signal);
 
 		try {
 			const forecast = await fetchForecast(place, { signal });
@@ -81,6 +109,15 @@ export class Weather {
 		} finally {
 			if (this.#controller === controller) this.loading = false;
 		}
+	}
+
+	#loadAirQuality(place: Place, signal: AbortSignal): void {
+		void fetchAirQuality(place, { signal }).then(
+			(airQuality) => {
+				if (!signal.aborted) this.airQuality = airQuality;
+			},
+			() => {} // only rejects when aborted
+		);
 	}
 
 	/** Loads again if the values are out of date, for example when returning to the tab. */

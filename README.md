@@ -1,6 +1,6 @@
 # Kochelmannwetter
 
-A weather app for the browser: current weather, the next 24 hours, ten days, air quality and pollen, official alerts and a rain radar for Germany, below a sky that is rendered live from the forecast. Every place has its own link. The app can be installed and shows the last forecast without a network. A hobby project without ads, tracking or a backend.
+A weather app for the browser: current weather, the next 24 hours, ten days, air quality and pollen, official alerts and a rain radar for Germany, below a sky that is rendered live from the forecast. All favourites can be compared at the same moment, and every place has its own link. The app can be installed and shows the last forecast without a network. A hobby project without ads, tracking or a backend.
 
 The user interface is German. Everything technical in this repository is English.
 

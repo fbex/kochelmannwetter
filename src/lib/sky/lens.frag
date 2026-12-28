@@ -8,7 +8,7 @@ uniform float uTime, uSunHeight, uSunSide, uMoon, uRain, uSnow, uWind, uStorm, u
 uniform vec2 uFlash;
 
 vec3 stars(vec3 ray, float pixel) {
-	vec2 at = ray.xy / ray.z;
+	vec2 at = ray.xy / ray.z + uSeed * vec2(3.7, 1.3);
 	vec3 sum = vec3(0.);
 	for (float k = 0.; k < 3.; k++) {
 		vec2 grid = at * (26. + k * 34.) + k * 17.3, cell = floor(grid);
@@ -58,12 +58,12 @@ vec3 skyAt(vec2 q, float level, out vec3 disc) {
 	vec3 sun = sunDirection(uSunHeight, uSunSide);
 	vec3 color = textureLod(uAtmosphere, q, 0.).rgb;
 	vec4 clouds = level > 0. ? textureLod(uClouds, q, level) : smoothed(uClouds, q);
-	float pixel = 1. / min(uResolution.y, uResolution.x * 1.5);
+	float pixel = 1. / viewUnit(1.5);
 	float open = clouds.a * clouds.a;
 
 	float night = smoothstep(-.03, -.17, sun.y);
 	if (night > 0.) {
-		vec3 moonDirection = normalize(vec3(narrow(.34, .5), .66, 1.));
+		vec3 moonDirection = normalize(vec3(narrow(.34 + uStrip * .16 + .18 * sin(uSeed * 2.4), .5), .66 + .05 * sin(uSeed * 1.7), 1.));
 		vec4 lit = moon(ray, moonDirection, pixel);
 		float full = .5 - .5 * cos(uMoon * 2. * PI), near = max(dot(ray, moonDirection), 0.);
 		if (level == 0.)
@@ -111,7 +111,7 @@ vec3 restingDrops(vec2 u, float scale, float amount, float seed) {
 	d *= 1. + .13 * sin(angle * 2. + random * 60.) + .06 * sin(angle * 3. + size * 40.);
 	d.y *= d.y > 0. ? 1. : .86;
 	float l = length(d) / max(radius, .001);
-	float edge = max(scale / min(uResolution.y, uResolution.x * 1.6) / max(radius, .001), .06);
+	float edge = max(scale / viewUnit(1.6) / max(radius, .001), .06);
 	return vec3(d / max(radius, .001), smoothstep(1. + edge, 1. - edge, l));
 }
 /** Drops that run down the glass and leave a clear trail. */
@@ -139,7 +139,7 @@ vec3 runningDrops(vec2 u, float scale, float seed, float amount, inout float tra
 }
 void main() {
 	vec2 q = gl_FragCoord.xy / uResolution;
-	float size = min(uResolution.y, uResolution.x * 1.6);
+	float size = viewUnit(1.6);
 	vec2 u = gl_FragCoord.xy / size;
 
 	vec3 drop = vec3(0.);
@@ -209,6 +209,11 @@ void main() {
 	// Darkens bright areas behind the text so that white text stays readable.
 	float scrim = smoothstep(1.05, .4, length((q - vec2(.0, .74)) * vec2(min(uResolution.x / uResolution.y, 1.25), 1.)));
 	scrim = max(scrim, smoothstep(.68, .95, q.y));
+	// The text of a strip covers its full height, and on phones nearly its full width.
+	if (uStrip > .5) {
+		bool wide = uResolution.x > uResolution.y * 5.;
+		scrim = smoothstep(wide ? .7 : 1.7, wide ? .4 : .7, q.x);
+	}
 	// The night is dark enough, and the moon should shine. Thunderclouds hide it, and lightning is bright.
 	scrim *= 1. - .85 * smoothstep(-.1, -.2, uSunHeight) * (1. - uStorm);
 	// They take on the colour of the clear sky, otherwise white clouds would look dirty.

@@ -2,9 +2,18 @@
 precision highp float;
 precision highp sampler3D;
 uniform vec2 uResolution;
+/** Height at which the camera looks, 1 for a flat strip of the sky, and what makes it unique. */
+uniform float uPitch, uStrip, uSeed;
 
 const float PI = 3.14159265;
 
+/**
+ * Pixels per unit of the view. Narrow screens see less of the sky from left to right, `portrait`
+ * tells how much. A flat strip would otherwise look like a panorama of half the world.
+ */
+float viewUnit(float portrait) {
+	return max(min(uResolution.y, uResolution.x * portrait), uStrip * uResolution.x / 3.);
+}
 float hash(vec2 p) {
 	vec3 q = fract(vec3(p.xyx) * .1031);
 	q += dot(q, q.yzx + 33.33);
@@ -18,16 +27,18 @@ float luminance(vec3 c) {
 }
 /** Direction in which the camera looks at a point of the screen, from (0, 0) to (1, 1). */
 vec3 viewRay(vec2 q) {
-	vec2 u = (q - .5) * uResolution / min(uResolution.y, uResolution.x * 1.5);
-	return normalize(vec3(u.x, u.y * .97 + .36, 1.05));
+	vec2 u = (q - .5) * uResolution / viewUnit(1.5);
+	return normalize(vec3(u.x, u.y * .97 + uPitch, 1.05));
 }
 /** Moves sun and moon towards the centre on narrow screens, so that they stay in view. */
 float narrow(float side, float limit) {
-	float halfWidth = .476 * uResolution.x / min(uResolution.y, uResolution.x * 1.5);
+	float halfWidth = .476 * uResolution.x / viewUnit(1.5);
 	return side * min(1., halfWidth / limit);
 }
 /** Direction of the sun for the values of the scene. The sun always sets in front of the camera. */
 vec3 sunDirection(float height, float side) {
+	// The text of a strip needs more of its width than the text of the full sky.
+	side = mix(side, .55 + (side - .36) * .6, uStrip);
 	return normalize(vec3(narrow(side, .85), height * .9 + .02, 1.));
 }
 

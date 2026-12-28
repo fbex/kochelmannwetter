@@ -1,40 +1,7 @@
-import accumulateSource from './accumulate.frag?raw';
-import atmosphereSource from './atmosphere.frag?raw';
-import cloudShapeSource from './cloud-shape.glsl?raw';
-import cloudsSource from './clouds.frag?raw';
-import commonSource from './common.glsl?raw';
-import lensSource from './lens.frag?raw';
-import lightningSource from './lightning.frag?raw';
+import { SkyGraphics, type Passes, type Program } from './graphics.ts';
 import { Lightning, type Strike } from './lightning.ts';
-import noiseSource from './noise.frag?raw';
 import type { Scene } from './scene.ts';
 
-/** Also calculates the colour of the sunlight. Once per corner instead of once per pixel. */
-const VERTEX_SOURCE = `${commonSource}
-in vec2 position;
-uniform float uSunHeight, uSunSide;
-flat out vec3 vSunOnClouds, vSunOnGround;
-void main() {
-	vec3 sun = sunDirection(uSunHeight, uSunSide);
-	vSunOnClouds = sunlightAt(vec3(0., GROUND + 4., 0.), normalize(sun + vec3(0., .012, 0.)));
-	vSunOnGround = sunlightAt(vec3(0., GROUND + 1., 0.), normalize(sun + vec3(0., .012, 0.)));
-	gl_Position = vec4(position, 0., 1.);
-}`;
-
-const SOURCES = {
-	noise: noiseSource,
-	atmosphere: commonSource + atmosphereSource,
-	clouds: commonSource + cloudShapeSource + cloudsSource,
-	accumulate: commonSource + accumulateSource,
-	lightning: commonSource + cloudShapeSource + lightningSource,
-	lens: commonSource + lensSource
-};
-type PassName = keyof typeof SOURCES;
-const PASS_NAMES = Object.keys(SOURCES) as PassName[];
-
-const NOISE_SIZE = 96;
-/** Slices of the noise per frame. All at once would block slow graphics cards. */
-const NOISE_BATCH = 12;
 const ATMOSPHERE_WIDTH = 192;
 /** Enough for a 5K display at its full resolution. */
 const MAX_PIXELS = 15_000_000;
@@ -93,10 +60,15 @@ const EDGE_TOLERANCE = 2;
 /** Milliseconds by which a frame may come early. Displays are never exact. */
 const TOLERANCE = 4;
 
-interface Program {
-	program: WebGLProgram;
-	uniform: (name: string) => WebGLUniformLocation | null;
-}
+/** Height in the sky at which the camera looks. */
+const PITCH = 0.36;
+/** Half of the height that the camera sees, relative to the size of the picture. */
+const HALF_VIEW = 0.485;
+/** Height of the moon, see lens.frag. */
+const MOON_HEIGHT = 0.62;
+
+/** Draws all strips, one after the other. Undefined until the first strip needs it. */
+let stripGraphics: SkyGraphics | null | undefined;
 
 interface Target {
 	texture: WebGLTexture;
@@ -107,11 +79,7 @@ interface Target {
 
 /** Everything that lives on the graphics card and is lost with the context. */
 interface Resources {
-	passes: Record<PassName, Program>;
-	noise: WebGLTexture;
-	/** Slices of the noise that are finished. */
-	noiseSlices: number;
-	noiseFramebuffer: WebGLFramebuffer;
+	passes: Passes;
 	atmosphere: Target;
 	/** The clouds of the current frame at a third of the resolution. */
 	samples: Target;
@@ -129,18 +97,25 @@ interface Resources {
  * accumulate pass moves the earlier ones along with the wind.
  *
  * The loop only runs while something moves and the canvas is visible.
+ *
+ * A strip is a flat window into the sky. All strips share one graphics context, and each copies
+ * its picture into its own canvas.
  */
 export class SkyRenderer {
 	readonly #canvas: HTMLCanvasElement;
+	readonly #graphics: SkyGraphics;
 	readonly #gl: WebGL2RenderingContext;
-	readonly #onedge: (color: string | null) => void;
+	/** Where a strip copies its picture. Null for the sky that draws into its canvas directly. */
+	readonly #copy: CanvasRenderingContext2D | null;
+	/** Gives each strip other clouds and stars. */
+	readonly #seed: number;
+	readonly #onedge: ((color: string | null) => void) | undefined;
 	readonly #abort = new AbortController();
 	readonly #resizeObserver: ResizeObserver;
 	readonly #intersectionObserver: IntersectionObserver;
 
 	/** Null until the shaders are compiled and after the browser has taken the context away. */
 	#resources: Resources | null = null;
-	#pending: PendingProgram[] = [];
 	/** Whether the canvas shows a sky. */
 	#drawn = false;
 	/** Whether the scene still moves towards its target. */
@@ -153,7 +128,6 @@ export class SkyRenderer {
 	#tooSlow: boolean;
 	#visible = true;
 
-	readonly #wide = matchMedia('(color-gamut: p3)').matches;
 	#time = 20;
 	#lastFrame = 0;
 	#lastClouds = 0;
@@ -188,35 +162,45 @@ export class SkyRenderer {
 		scene: Scene,
 		onedge: (color: string | null) => void
 	): SkyRenderer | null {
-		const gl = canvas.getContext('webgl2', {
-			antialias: false,
-			alpha: false,
-			powerPreference: 'low-power'
+		const graphics = SkyGraphics.create(canvas);
+		return graphics && new SkyRenderer(canvas, graphics, scene, null, 0, onedge);
+	}
+
+	/** `index` counts the strips, so that no two look the same. */
+	static createStrip(
+		canvas: HTMLCanvasElement,
+		scene: Scene,
+		index: number,
+		onedge?: (color: string | null) => void
+	): SkyRenderer | null {
+		stripGraphics ??= SkyGraphics.create(document.createElement('canvas'));
+		const copy = canvas.getContext('2d', {
+			colorSpace: stripGraphics?.wide ? 'display-p3' : 'srgb'
 		});
-		// Brightness beyond white has to survive until the last pass.
-		if (
-			!gl?.getExtension('EXT_color_buffer_float') &&
-			!gl?.getExtension('EXT_color_buffer_half_float')
-		)
-			return null;
-		return new SkyRenderer(canvas, gl, scene, onedge);
+		return (
+			stripGraphics && copy && new SkyRenderer(canvas, stripGraphics, scene, copy, index, onedge)
+		);
 	}
 
 	private constructor(
 		canvas: HTMLCanvasElement,
-		gl: WebGL2RenderingContext,
+		graphics: SkyGraphics,
 		scene: Scene,
-		onedge: (color: string | null) => void
+		copy: CanvasRenderingContext2D | null,
+		seed: number,
+		onedge?: (color: string | null) => void
 	) {
 		this.#canvas = canvas;
-		this.#gl = gl;
+		this.#graphics = graphics;
+		this.#gl = graphics.gl;
+		this.#copy = copy;
+		this.#seed = seed;
+		this.#drift = seed * 5.3;
 		this.#scene = { ...scene };
 		this.#target = scene;
 		this.#onedge = onedge;
-		this.#tooSlow = isSoftware(gl);
+		this.#tooSlow = graphics.software;
 		if (this.#tooSlow) this.#level = QUALITY.length - 1;
-		if (this.#wide) gl.drawingBufferColorSpace = 'display-p3';
-		this.#compile();
 
 		this.#resizeObserver = new ResizeObserver(() => {
 			const resources = this.#resources;
@@ -237,27 +221,18 @@ export class SkyRenderer {
 		this.#intersectionObserver.observe(canvas);
 		const { signal } = this.#abort;
 		document.addEventListener('visibilitychange', () => this.#wake(), { signal });
-		// Phones take the context away when memory is short, often from a tab in the background.
-		canvas.addEventListener(
+		// SkyGraphics listens first and restores its part.
+		graphics.canvas.addEventListener(
 			'webglcontextlost',
-			(event) => {
-				event.preventDefault(); // asks the browser to restore it later
+			() => {
 				this.#resources = null;
-				this.#pending = [];
 				this.#drawn = false;
 				this.#edge = null;
-				this.#onedge(null);
+				this.#onedge?.(null);
 			},
 			{ signal }
 		);
-		canvas.addEventListener(
-			'webglcontextrestored',
-			() => {
-				this.#compile();
-				this.#wake();
-			},
-			{ signal }
-		);
+		graphics.canvas.addEventListener('webglcontextrestored', () => this.#wake(), { signal });
 		this.#wake();
 	}
 
@@ -285,77 +260,31 @@ export class SkyRenderer {
 		this.#abort.abort();
 		this.#resizeObserver.disconnect();
 		this.#intersectionObserver.disconnect();
-		const gl = this.#gl;
-		for (const { program } of this.#pending) gl.deleteProgram(program);
-		if (!this.#resources) return;
-		const { passes, noise, noiseFramebuffer, atmosphere, samples, history, lightning } =
-			this.#resources;
-		for (const { program } of Object.values(passes)) gl.deleteProgram(program);
-		gl.deleteTexture(noise);
-		gl.deleteFramebuffer(noiseFramebuffer);
-		for (const { texture, framebuffer } of [atmosphere, samples, ...history, lightning]) {
-			gl.deleteTexture(texture);
-			gl.deleteFramebuffer(framebuffer);
+		if (this.#resources) {
+			const { atmosphere, samples, history, lightning } = this.#resources;
+			for (const { texture, framebuffer } of [atmosphere, samples, ...history, lightning]) {
+				this.#gl.deleteTexture(texture);
+				this.#gl.deleteFramebuffer(framebuffer);
+			}
 		}
-	}
-
-	/** Compiling can take long on phones. It runs in the background, #prepare fetches the result. */
-	#compile(): void {
-		this.#pending = PASS_NAMES.map((name) => startProgram(this.#gl, SOURCES[name]));
+		// The next strips need the shared graphics again.
+		if (!this.#copy) this.#graphics.destroy();
 	}
 
 	/** Returns null as long as nothing can be drawn. */
-	#prepare(): Resources | null {
-		if (this.#resources) return this.#fillNoise(this.#resources);
+	#prepare(now: number): Resources | null {
+		const passes = this.#graphics.prepare(now);
+		if (!passes || this.#resources) return this.#resources;
 		const gl = this.#gl;
-		if (this.#pending.length === 0 || !this.#pending.every((it) => isCompiled(gl, it))) return null;
-		try {
-			const passes = Object.fromEntries(
-				PASS_NAMES.map((name, i) => [name, finishProgram(gl, this.#pending[i])])
-			) as Record<PassName, Program>;
-			this.#pending = [];
-
-			// One triangle that covers the whole canvas.
-			gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
-			gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
-			gl.enableVertexAttribArray(0);
-			gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
-
-			this.#resources = {
-				passes,
-				noise: createNoise(gl),
-				noiseSlices: 0,
-				noiseFramebuffer: gl.createFramebuffer(),
-				atmosphere: createTarget(gl),
-				samples: createTarget(gl),
-				history: [createTarget(gl), createTarget(gl)],
-				lightning: createTarget(gl)
-			};
-			this.#resize();
-			return this.#fillNoise(this.#resources);
-		} catch (error) {
-			console.error(error);
-			this.#pending = [];
-			return null;
-		}
-	}
-
-	/** Draws the next slices of the noise. Returns null until it is complete. */
-	#fillNoise(resources: Resources): Resources | null {
-		if (resources.noiseSlices === NOISE_SIZE) return resources;
-		const gl = this.#gl;
-		const { noise, noiseFramebuffer, passes } = resources;
-		gl.bindFramebuffer(gl.FRAMEBUFFER, noiseFramebuffer);
-		const end = Math.min(NOISE_SIZE, resources.noiseSlices + NOISE_BATCH);
-		for (let slice = resources.noiseSlices; slice < end; slice++) {
-			gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, noise, 0, slice);
-			this.#pass(passes.noise, [NOISE_SIZE, NOISE_SIZE], { uSize: NOISE_SIZE, uSlice: slice });
-		}
-		resources.noiseSlices = end;
-		if (end < NOISE_SIZE) return null;
-		gl.bindTexture(gl.TEXTURE_3D, noise);
-		gl.generateMipmap(gl.TEXTURE_3D);
-		return resources;
+		this.#resources = {
+			passes,
+			atmosphere: createTarget(gl),
+			samples: createTarget(gl),
+			history: [createTarget(gl), createTarget(gl)],
+			lightning: createTarget(gl)
+		};
+		this.#resize();
+		return this.#resources;
 	}
 
 	get #still(): boolean {
@@ -371,9 +300,9 @@ export class SkyRenderer {
 	#frame = (now: number): void => {
 		this.#frameRequest = 0;
 		const still = this.#still;
-		const resources = this.#prepare();
+		const resources = this.#prepare(now);
 		if (!resources) {
-			if (this.#pending.length > 0 || this.#resources) this.#wake();
+			if (this.#graphics.preparing) this.#wake();
 			return;
 		}
 
@@ -394,7 +323,8 @@ export class SkyRenderer {
 		} else {
 			this.#time += step;
 			this.#driftStep += step * DRIFT_SPEED * this.#scene.wind;
-			const strike = this.#lightning.update(step, this.#scene.storm);
+			// Strips stay calm. Several thunderstorms at once would flash too often for sensitive people.
+			const strike = this.#copy ? null : this.#lightning.update(step, this.#scene.storm);
 			if (strike) this.#drawLightning(resources, strike);
 			this.#adaptQuality(seconds);
 		}
@@ -417,6 +347,7 @@ export class SkyRenderer {
 
 	/** Has to run right after drawing, because the browser clears the canvas afterwards. */
 	#readEdge(): void {
+		if (!this.#onedge) return;
 		// Lightning is over before the next look.
 		if (this.#edge && Math.max(...this.#lightning.flash) > 0.01) return;
 		const gl = this.#gl;
@@ -478,11 +409,17 @@ export class SkyRenderer {
 		const { atmosphere, samples, history, lightning } = this.#resources;
 		const gl = this.#gl;
 		const { width, height } = this.#canvas.getBoundingClientRect();
-		const area = Math.max(1, width * height);
+		// Strips share the screen, so each only gets its part of the pixels.
+		const area = Math.max(1, width * height, this.#copy ? innerWidth * innerHeight : 0);
 		const quality = QUALITY[this.#paused && !this.#tooSlow ? 0 : this.#level];
 		const ratio = Math.min(devicePixelRatio, Math.sqrt(MAX_PIXELS / area)) * quality.display;
 		this.#canvas.width = Math.max(1, Math.round(width * ratio));
 		this.#canvas.height = Math.max(1, Math.round(height * ratio));
+		if (this.#copy) {
+			const shared = this.#graphics.canvas;
+			if (shared.width < this.#canvas.width) shared.width = this.#canvas.width;
+			if (shared.height < this.#canvas.height) shared.height = this.#canvas.height;
+		}
 
 		const cloudRatio =
 			Math.min(devicePixelRatio, Math.sqrt(MAX_CLOUD_PIXELS / area)) * quality.clouds;
@@ -503,11 +440,11 @@ export class SkyRenderer {
 
 	#drawAtmosphere({ passes, atmosphere }: Resources): void {
 		const { sunHeight, sunSide } = this.#scene;
-		const sun = `${sunHeight.toFixed(4)} ${sunSide.toFixed(4)}`;
+		const sun = `${this.#pitch.toFixed(4)} ${sunHeight.toFixed(4)} ${sunSide.toFixed(4)}`;
 		if (sun === this.#drawnSun) return;
 		this.#drawnSun = sun;
 		this.#gl.bindFramebuffer(this.#gl.FRAMEBUFFER, atmosphere.framebuffer);
-		this.#pass(passes.atmosphere, [atmosphere.width, atmosphere.height], {
+		this.#pass(passes.programs.atmosphere, [atmosphere.width, atmosphere.height], {
 			uSunHeight: sunHeight,
 			uSunSide: sunSide
 		});
@@ -517,7 +454,8 @@ export class SkyRenderer {
 		this.#drawAtmosphere(resources);
 		const gl = this.#gl;
 		const scene = this.#scene;
-		const { passes, atmosphere, noise, samples, history } = resources;
+		const { passes, atmosphere, samples, history } = resources;
+		const { clouds, accumulate } = passes.programs;
 		const [previous, next] = history;
 		const jitter = JITTER[this.#frameCount % JITTER.length];
 		// Shifts the steps through the clouds, which would be visible otherwise. The pixels of a block
@@ -527,10 +465,10 @@ export class SkyRenderer {
 		this.#drift += this.#driftStep;
 
 		gl.bindFramebuffer(gl.FRAMEBUFFER, samples.framebuffer);
-		this.#bind(passes.clouds, { uAtmosphere: atmosphere.texture });
-		this.#bindNoise(passes.clouds, noise);
+		this.#graphics.bind(clouds, { uAtmosphere: atmosphere.texture });
+		this.#graphics.bindNoise(clouds);
 		this.#pass(
-			passes.clouds,
+			clouds,
 			[samples.width, samples.height],
 			{
 				uJitter: jitter,
@@ -547,8 +485,8 @@ export class SkyRenderer {
 		);
 
 		gl.bindFramebuffer(gl.FRAMEBUFFER, next.framebuffer);
-		this.#bind(passes.accumulate, { uCurrent: samples.texture, uHistory: previous.texture });
-		this.#pass(passes.accumulate, [next.width, next.height], {
+		this.#graphics.bind(accumulate, { uCurrent: samples.texture, uHistory: previous.texture });
+		this.#pass(accumulate, [next.width, next.height], {
 			uJitter: jitter,
 			uDriftStep: this.#driftStep,
 			uBlend: Math.max(MIN_BLEND, 1 / (2 + Math.floor(this.#settled / JITTER.length))),
@@ -566,13 +504,14 @@ export class SkyRenderer {
 		this.#settled = this.#moving ? 1 : this.#settled + 1;
 	}
 
-	#drawLightning({ passes, noise, lightning }: Resources, { from, via, to }: Strike): void {
+	#drawLightning({ passes, lightning }: Resources, { from, via, to }: Strike): void {
 		const gl = this.#gl;
 		const scene = this.#scene;
+		const program = passes.programs.lightning;
 		gl.bindFramebuffer(gl.FRAMEBUFFER, lightning.framebuffer);
-		this.#bind(passes.lightning, {});
-		this.#bindNoise(passes.lightning, noise);
-		this.#pass(passes.lightning, [lightning.width, lightning.height], {
+		this.#graphics.bind(program, {});
+		this.#graphics.bindNoise(program);
+		this.#pass(program, [lightning.width, lightning.height], {
 			uTime: this.#time,
 			uDrift: this.#drift,
 			uClouds: scene.clouds,
@@ -593,12 +532,12 @@ export class SkyRenderer {
 		const { width, height } = this.#canvas;
 
 		gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-		this.#bind(passes.lens, {
+		this.#graphics.bind(passes.programs.lens, {
 			uAtmosphere: atmosphere.texture,
 			uClouds: history[0].texture,
 			uLightning: lightning.texture
 		});
-		this.#pass(passes.lens, [width, height], {
+		this.#pass(passes.programs.lens, [width, height], {
 			uTime: this.#time,
 			uSunHeight: scene.sunHeight,
 			uSunSide: scene.sunSide,
@@ -609,102 +548,47 @@ export class SkyRenderer {
 			uStorm: scene.storm,
 			uFlash: this.#lightning.flash,
 			uDark: this.#dark ? 1 : 0,
-			uWide: this.#wide ? 1 : 0
+			uWide: this.#graphics.wide ? 1 : 0
 		});
+		// Has to happen right after drawing, because the browser clears the shared canvas afterwards.
+		this.#copy?.drawImage(
+			gl.canvas,
+			0,
+			gl.canvas.height - height,
+			width,
+			height,
+			0,
+			0,
+			width,
+			height
+		);
 	}
 
-	#bindNoise({ uniform }: Program, noise: WebGLTexture): void {
-		const gl = this.#gl;
-		gl.activeTexture(gl.TEXTURE1);
-		gl.bindTexture(gl.TEXTURE_3D, noise);
-		gl.uniform1i(uniform('uNoise'), 1);
-		gl.activeTexture(gl.TEXTURE0);
+	/**
+	 * Height at which the camera looks. A strip only shows a part of the view and follows the sun
+	 * and the moon in it. Without a strip, everything is in view.
+	 */
+	get #pitch(): number {
+		if (!this.#copy) return PITCH;
+		const { width, height } = this.#canvas;
+		const half = (HALF_VIEW * height) / Math.max(Math.min(height, width * 1.5), width / 3);
+		const sun = this.#scene.sunHeight * 0.9 + 0.02; // as in common.glsl
+		const night = Math.min(1, Math.max(0, (0.02 - sun) / 0.17));
+		const aim = Math.max(sun, 0.05) * (1 - night) + MOON_HEIGHT * night;
+		const room = Math.max(0, HALF_VIEW - half);
+		return PITCH + Math.min(room, Math.max(-room, aim - PITCH));
 	}
 
-	#bind({ program, uniform }: Program, textures: Record<string, WebGLTexture>): void {
-		const gl = this.#gl;
-		gl.useProgram(program);
-		Object.entries(textures).forEach(([name, texture], i) => {
-			const unit = i === 0 ? 0 : i + 1; // unit 1 belongs to the 3D noise
-			gl.activeTexture(gl.TEXTURE0 + unit);
-			gl.bindTexture(gl.TEXTURE_2D, texture);
-			gl.uniform1i(uniform(name), unit);
-		});
-		gl.activeTexture(gl.TEXTURE0);
-	}
-
-	/** Draws into the bound framebuffer. `resolution` differs from `size` for partial images. */
+	/** Adds what all passes need to know about the camera. */
 	#pass(
-		{ program, uniform }: Program,
+		program: Program,
 		size: [number, number],
 		values: Record<string, number | number[]>,
 		resolution = size
 	): void {
-		const gl = this.#gl;
-		gl.useProgram(program);
-		gl.viewport(0, 0, ...size);
-		gl.uniform2f(uniform('uResolution'), ...resolution);
-		for (const [name, value] of Object.entries(values)) {
-			if (typeof value === 'number') gl.uniform1f(uniform(name), value);
-			else gl.uniform2fv(uniform(name), value);
-		}
-		gl.drawArrays(gl.TRIANGLES, 0, 3);
+		const view = { uPitch: this.#pitch, uStrip: this.#copy ? 1 : 0, uSeed: this.#seed };
+		this.#graphics.draw(program, size, { ...values, ...view }, resolution);
 	}
-}
-
-/** Without a graphics card, the processor draws the sky and nothing is left for the page. */
-function isSoftware(gl: WebGL2RenderingContext): boolean {
-	const info = gl.getExtension('WEBGL_debug_renderer_info');
-	const name = info && String(gl.getParameter(info.UNMASKED_RENDERER_WEBGL));
-	return /swiftshader|llvmpipe|basic render/i.test(name ?? '');
-}
-
-interface PendingProgram {
-	program: WebGLProgram;
-	shaders: WebGLShader[];
-}
-
-/** Starts compiling without asking for the result, because asking would block the page. */
-function startProgram(gl: WebGL2RenderingContext, fragmentSource: string): PendingProgram {
-	const program = gl.createProgram();
-	const shaders = (
-		[
-			[gl.VERTEX_SHADER, VERTEX_SOURCE],
-			[gl.FRAGMENT_SHADER, fragmentSource]
-		] as const
-	).flatMap(([type, source]) => {
-		const shader = gl.createShader(type);
-		if (!shader) return []; // only while the context is lost
-		gl.shaderSource(shader, `#version 300 es\n${source}`);
-		gl.compileShader(shader);
-		gl.attachShader(program, shader);
-		return [shader];
-	});
-	gl.bindAttribLocation(program, 0, 'position');
-	gl.linkProgram(program);
-	return { program, shaders };
-}
-
-/** Browsers without this extension wait in finishProgram instead. */
-function isCompiled(gl: WebGL2RenderingContext, { program }: PendingProgram): boolean {
-	const parallel = gl.getExtension('KHR_parallel_shader_compile');
-	return !parallel || gl.getProgramParameter(program, parallel.COMPLETION_STATUS_KHR) === true;
-}
-
-function finishProgram(gl: WebGL2RenderingContext, { program, shaders }: PendingProgram): Program {
-	if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
-		const logs = [gl.getProgramInfoLog(program), ...shaders.map((it) => gl.getShaderInfoLog(it))];
-		throw new Error(`Program error: ${logs.filter(Boolean).join(' ')}`);
-	}
-
-	const locations = new Map<string, WebGLUniformLocation | null>();
-	return {
-		program,
-		uniform(name) {
-			if (!locations.has(name)) locations.set(name, gl.getUniformLocation(program, name));
-			return locations.get(name) ?? null;
-		}
-	};
 }
 
 function createTarget(gl: WebGL2RenderingContext): Target {
@@ -730,14 +614,4 @@ function resizeTarget(
 	gl.generateMipmap(gl.TEXTURE_2D); // a texture without all levels reads as black
 	gl.bindFramebuffer(gl.FRAMEBUFFER, target.framebuffer);
 	gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, target.texture, 0);
-}
-
-/** Empty. The noise pass fills it slice by slice. */
-function createNoise(gl: WebGL2RenderingContext): WebGLTexture {
-	const texture = gl.createTexture();
-	const levels = Math.floor(Math.log2(NOISE_SIZE)) + 1;
-	gl.bindTexture(gl.TEXTURE_3D, texture);
-	gl.texStorage3D(gl.TEXTURE_3D, levels, gl.RGBA8, NOISE_SIZE, NOISE_SIZE, NOISE_SIZE);
-	gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
-	return texture;
 }

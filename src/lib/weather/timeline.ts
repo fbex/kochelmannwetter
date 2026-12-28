@@ -63,6 +63,21 @@ function precipitationAt({ nextHours, hourly }: Forecast, time: number): number 
 	return covering(nextHours, QUARTER) ?? covering(hourly, HOUR) ?? 0;
 }
 
+/**
+ * Shape of a temperature curve: 0 for the warmest moment, 1 for the coldest. `temperatures` has
+ * four values per hour. A range of less than 4 degrees stays flat.
+ */
+export function curveShape(temperatures: number[]): number[] {
+	const highest = Math.max(...temperatures);
+	const range = Math.max(highest - Math.min(...temperatures), 4);
+	return temperatures.map((_, i) => {
+		// Average over two hours, a horizon has no corners.
+		const near = temperatures.slice(Math.max(0, i - 4), i + 5);
+		const mean = near.reduce((sum, value) => sum + value, 0) / near.length;
+		return (highest - mean) / range;
+	});
+}
+
 export interface NextChange {
 	kind: 'dry' | 'rain' | 'snow';
 	time: number;

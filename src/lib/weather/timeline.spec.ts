@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import forecastResponse from './fixtures/forecast-munich.json';
 import { toForecast } from './open-meteo.ts';
-import { coversTimeline, nextChange, sampleAt } from './timeline.ts';
+import { coversTimeline, curveShape, nextChange, sampleAt } from './timeline.ts';
 
 const forecast = toForecast(forecastResponse);
 const at = (time: string) => Date.parse(`${time}+01:00`);
@@ -55,5 +55,21 @@ describe('nextChange', () => {
 
 	it('ignores changes that are far away', () => {
 		expect(nextChange(forecast, at('2026-12-27T21:00'), 3)).toBeNull();
+	});
+});
+
+describe('curveShape', () => {
+	it('reaches from the warmest to the coldest moment', () => {
+		const shape = curveShape([...Array<number>(12).fill(20), ...Array<number>(12).fill(10)]);
+		expect(shape[0]).toBe(0);
+		expect(shape[23]).toBe(1);
+		expect(shape[12]).toBeGreaterThan(0.4);
+		expect(shape[12]).toBeLessThan(0.7);
+	});
+
+	it('stays flat when the temperature hardly changes', () => {
+		expect(
+			Math.max(...curveShape([...Array<number>(12).fill(10), ...Array<number>(12).fill(9)]))
+		).toBe(0.25);
 	});
 });
