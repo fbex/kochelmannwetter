@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onMount, tick } from 'svelte';
+	import { SITE_ORIGIN } from '$app/env/public';
 	import { MediaQuery } from 'svelte/reactivity';
 	import AlertDialog from '#lib/components/AlertDialog.svelte';
 	import DayList from '#lib/components/DayList.svelte';
@@ -153,6 +154,26 @@
 		name="description"
 		content="Aktuelles Wetter, Vorhersage für 24 Stunden und zehn Tage und amtliche Warnungen, ohne Werbung und Tracking."
 	/>
+	<!-- The preview of a shared link. What belongs here and what does not: docs/architecture.md. -->
+	<meta property="og:type" content="website" />
+	<meta property="og:locale" content="de_DE" />
+	<meta property="og:site_name" content="Kochelmannwetter" />
+	<meta property="og:title" content="Der Himmel über deinem Ort" />
+	<meta
+		property="og:description"
+		content="Aktuelles Wetter, Vorhersage und amtliche Warnungen, ohne Werbung und Tracking."
+	/>
+	{#if SITE_ORIGIN}
+		<meta property="og:image" content="{SITE_ORIGIN}/link-preview.jpg" />
+		<meta property="og:image:type" content="image/jpeg" />
+		<meta property="og:image:width" content="1200" />
+		<meta property="og:image:height" content="630" />
+		<meta
+			property="og:image:alt"
+			content="Abendhimmel mit leuchtenden Wolken, darunter eine Temperaturkurve als Horizont"
+		/>
+		<meta name="twitter:card" content="summary_large_image" />
+	{/if}
 </svelte:head>
 
 <main>
