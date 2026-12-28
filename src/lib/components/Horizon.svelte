@@ -243,8 +243,9 @@
 		font-variant-numeric: tabular-nums;
 	}
 
+	/* The knob is white in both modes, so the ring is the dark blue of the light mode. */
 	input:focus-visible + svg .knob {
-		stroke: var(--rain);
+		stroke: #1763c6;
 		stroke-width: 4;
 	}
 </style>

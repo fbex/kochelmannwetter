@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { onMount, tick } from 'svelte';
 	import { MediaQuery } from 'svelte/reactivity';
 	import AlertDialog from '#lib/components/AlertDialog.svelte';
 	import DayList from '#lib/components/DayList.svelte';
@@ -47,6 +47,8 @@
 	let openDialog = $state<'search' | 'alerts' | null>(null);
 	/** Follows the system setting until the user presses the button. */
 	let paused = $derived(reducedMotion.current);
+	let searchButton = $state<HTMLButtonElement>();
+	let heading = $state<HTMLHeadingElement>();
 
 	const place = $derived(places.selected);
 	const forecast = $derived(weather.forecast);
@@ -100,11 +102,25 @@
 	});
 
 	function select(next: Place) {
-		openDialog = null;
+		void closeDialog();
 		hours = 0;
 		now = Date.now();
 		places.select(next);
 		void weather.load(next);
+	}
+
+	async function closeDialog() {
+		openDialog = null;
+		await tick();
+		// The button that opened the dialog can be gone by now.
+		if (document.activeElement === document.body) searchButton?.focus();
+	}
+
+	async function retry(failed: Place) {
+		await weather.load(failed);
+		await tick();
+		// The button disappears while loading, so the focus moves to the result.
+		if (document.activeElement === document.body) heading?.focus();
 	}
 </script>
 
@@ -132,7 +148,12 @@
 						<Icon name="star" filled={places.selectedIsFavourite} />
 					</button>
 				{/if}
-				<button class="tool" aria-label="Ort suchen" onclick={() => (openDialog = 'search')}>
+				<button
+					class="tool"
+					aria-label="Ort suchen"
+					bind:this={searchButton}
+					onclick={() => (openDialog = 'search')}
+				>
 					<Icon name="search" />
 				</button>
 				<button
@@ -151,9 +172,20 @@
 				</button>
 			</header>
 
+			<!-- Always there, because screen readers only announce changes of an existing element. -->
+			<p class="visually-hidden" role="status">
+				{#if place && forecast}
+					Wetter in {place.name} ist geladen
+				{:else if place && weather.loading}
+					Wetter wird geladen …
+				{/if}
+			</p>
+
 			<div class="now">
 				{#if moment && forecast && place}
-					<h1 class="visually-hidden">Wetter in {place.name}</h1>
+					<h1 class="visually-hidden" tabindex="-1" bind:this={heading}>
+						Wetter in {place.name}
+					</h1>
 					<p class="when">{moment.label}</p>
 					<p class="temperature">{formatDegrees(moment.sample.temperature)}</p>
 					<p class="outlook">{moment.outlook}</p>
@@ -180,9 +212,9 @@
 						</p>
 					{/if}
 				{:else if weather.error && place}
-					<h1 class="outlook">Kein Wetter für {place.name}</h1>
+					<h1 class="outlook" tabindex="-1" bind:this={heading}>Kein Wetter für {place.name}</h1>
 					<p class="details" role="alert">{ERROR_MESSAGES[weather.error]}</p>
-					<button class="action" onclick={() => weather.load(place)}>Noch einmal versuchen</button>
+					<button class="action" onclick={() => retry(place)}>Noch einmal versuchen</button>
 				{:else if ready && !place}
 					<h1 class="outlook">Welches Wetter interessiert dich?</h1>
 					<p class="details">Suche einen Ort oder verwende deinen Standort.</p>
@@ -191,7 +223,7 @@
 					</button>
 				{:else}
 					<h1 class="visually-hidden">Kochelmannwetter</h1>
-					<p class="when" role="status">{ready ? 'Wetter wird geladen …' : ''}</p>
+					<p class="when" aria-hidden="true">{ready ? 'Wetter wird geladen …' : ''}</p>
 					<noscript><p class="outlook">Diese Seite braucht JavaScript.</p></noscript>
 				{/if}
 			</div>
@@ -226,17 +258,17 @@
 </footer>
 
 {#if openDialog === 'search'}
-	<SearchDialog onselect={select} onclose={() => (openDialog = null)} />
+	<SearchDialog onselect={select} onclose={closeDialog} />
 {:else if openDialog === 'alerts' && forecast}
-	<AlertDialog
-		{alerts}
-		{now}
-		utcOffsetSeconds={forecast.utcOffsetSeconds}
-		onclose={() => (openDialog = null)}
-	/>
+	<AlertDialog {alerts} {now} utcOffsetSeconds={forecast.utcOffsetSeconds} onclose={closeDialog} />
 {/if}
 
 <style>
+	/* Keeps the footer below the screen, so that it does not jump when the forecast arrives. */
+	main {
+		min-height: 100svh;
+	}
+
 	.hero {
 		position: relative;
 		isolation: isolate;
@@ -294,7 +326,6 @@
 	.details {
 		max-width: 34em;
 		margin: 8px 0 0;
-		color: #fffffff0;
 		font-size: 17px;
 	}
 
@@ -343,15 +374,6 @@
 	footer p {
 		max-width: 52em;
 		margin: 0;
-	}
-
-	.visually-hidden {
-		position: absolute;
-		width: 1px;
-		height: 1px;
-		margin: -1px;
-		overflow: hidden;
-		clip-path: inset(50%);
 	}
 
 	@media (max-width: 780px) {

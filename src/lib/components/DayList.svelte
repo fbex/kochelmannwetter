@@ -39,10 +39,14 @@
 				<span class="condition" aria-hidden="true">{describeCondition(day.condition)}</span>
 				<span class="chance">
 					{#if day.precipitationChance !== null && day.precipitationChance >= 0.05}
+						<span class="visually-hidden">Niederschlag</span>
 						{formatPercent(day.precipitationChance)}
 					{/if}
 				</span>
-				<span class="low">{formatDegrees(day.temperatureMin)}</span>
+				<span class="low">
+					<span class="visually-hidden">Tiefstwert</span>
+					{formatDegrees(day.temperatureMin)}
+				</span>
 				<span class={['track', { trend: i >= TREND_FROM }]}>
 					<span
 						class="range"
@@ -53,7 +57,10 @@
 						)})"
 					></span>
 				</span>
-				<span class="high">{formatDegrees(day.temperatureMax)}</span>
+				<span class="high">
+					<span class="visually-hidden">Höchstwert</span>
+					{formatDegrees(day.temperatureMax)}
+				</span>
 			</li>
 		{/each}
 	</ol>

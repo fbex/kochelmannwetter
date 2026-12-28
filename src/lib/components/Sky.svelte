@@ -5,12 +5,12 @@
 
 	let { scene, dark, paused }: { scene: Scene; dark: boolean; paused: boolean } = $props();
 
+	/** An empty canvas is black. Until the sky is drawn, the gradient behind it stays visible. */
+	let drawn = $state(false);
+
 	const sky: Attachment<HTMLCanvasElement> = (canvas) => {
-		const renderer = SkyRenderer.create(canvas, IDLE_SCENE);
-		if (!renderer) {
-			canvas.hidden = true;
-			return;
-		}
+		const renderer = SkyRenderer.create(canvas, IDLE_SCENE, (value) => (drawn = value));
+		if (!renderer) return;
 		// Nested effects update the renderer without creating it again.
 		$effect(() => renderer.setPaused(paused));
 		$effect(() => renderer.setDark(dark));
@@ -19,7 +19,7 @@
 	};
 </script>
 
-<canvas {@attach sky} aria-hidden="true"></canvas>
+<canvas class={{ drawn }} {@attach sky} aria-hidden="true"></canvas>
 
 <style>
 	canvas {
@@ -28,5 +28,16 @@
 		z-index: -1;
 		width: 100%;
 		height: 100%;
+		opacity: 0;
+	}
+
+	.drawn {
+		opacity: 1;
+	}
+
+	@media (prefers-reduced-motion: no-preference) {
+		.drawn {
+			transition: opacity 0.4s;
+		}
 	}
 </style>
