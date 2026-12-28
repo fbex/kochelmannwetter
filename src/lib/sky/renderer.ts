@@ -492,6 +492,10 @@ export class SkyRenderer {
 		const { passes, atmosphere, noise, samples, history } = resources;
 		const [previous, next] = history;
 		const jitter = JITTER[this.#frameCount % JITTER.length];
+		// Shifts the steps through the clouds, which would be visible otherwise. The pixels of a block
+		// share the shifts evenly, so that no pattern remains between the blocks.
+		const round = Math.floor(this.#frameCount / JITTER.length);
+		const offset = (this.#frameCount / JITTER.length + round * 0.618) % 1;
 		this.#drift += this.#driftStep;
 
 		gl.bindFramebuffer(gl.FRAMEBUFFER, samples.framebuffer);
@@ -506,7 +510,7 @@ export class SkyRenderer {
 			{
 				uJitter: jitter,
 				uTime: this.#time,
-				uFrame: this.#frameCount % 64,
+				uOffset: offset,
 				uDrift: this.#drift,
 				uSunHeight: scene.sunHeight,
 				uSunSide: scene.sunSide,

@@ -69,16 +69,3 @@ float exposure(vec3 sun) {
 }
 /** Each frame draws one cloud pixel in every block of this size. The same as in renderer.ts. */
 const float BLOCK = 3.;
-/** Catmull-Rom filter. The built-in one would blur moving clouds and show their pixels when enlarged. */
-vec4 sharp(sampler2D image, vec2 q) {
-	vec2 size = vec2(textureSize(image, 0)), at = q * size, centre = floor(at - .5) + .5, f = at - centre;
-	vec2 w0 = f * (-.5 + f * (1. - .5 * f)), w1 = 1. + f * f * (-2.5 + 1.5 * f);
-	vec2 w2 = f * (.5 + f * (2. - 1.5 * f)), w3 = f * f * (-.5 + .5 * f), w12 = w1 + w2;
-	vec2 p0 = (centre - 1.) / size, p3 = (centre + 2.) / size, p12 = (centre + w2 / w12) / size;
-	vec4 sum = textureLod(image, vec2(p12.x, p0.y), 0.) * w12.x * w0.y +
-						 textureLod(image, vec2(p0.x, p12.y), 0.) * w0.x * w12.y +
-						 textureLod(image, p12, 0.) * w12.x * w12.y +
-						 textureLod(image, vec2(p3.x, p12.y), 0.) * w3.x * w12.y +
-						 textureLod(image, vec2(p12.x, p3.y), 0.) * w12.x * w3.y;
-	return sum / (w12.x * w0.y + w0.x * w12.y + w12.x * w12.y + w3.x * w12.y + w12.x * w3.y);
-}

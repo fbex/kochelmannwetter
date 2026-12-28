@@ -6,7 +6,7 @@ out vec4 fragColor;
 uniform sampler3D uNoise;
 uniform sampler2D uAtmosphere;
 uniform vec2 uJitter;
-uniform float uTime, uFrame, uSunHeight, uSunSide, uClouds, uHaze, uFlash, uDrift;
+uniform float uTime, uOffset, uSunHeight, uSunSide, uClouds, uHaze, uFlash, uDrift;
 
 const float BOTTOM = 1., TOP = 2.05;
 const int STEPS = 44;
@@ -62,8 +62,8 @@ void main() {
 		float cosine = dot(ray, sun);
 		float start = BOTTOM / ray.y, end = min(TOP / ray.y, start + 7.5);
 		float dt = (end - start) / float(STEPS);
-		// Interleaved gradient noise, shifted each frame, hides the steps.
-		float dither = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715))) + uFrame * .61803399);
+		// Interleaved gradient noise hides the steps.
+		float dither = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715))) + uOffset);
 		float lod = clamp(log2(start * .32), 0., 3.);
 		float phase1 = mix(henyeyGreenstein(cosine, -.18), henyeyGreenstein(cosine, .72), .55) * 4. * PI;
 		float phase2 = mix(henyeyGreenstein(cosine, -.09), henyeyGreenstein(cosine, .36), .55) * 4. * PI;
