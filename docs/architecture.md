@@ -31,7 +31,7 @@ flowchart LR
 | --------------------------- | ------------------------------------------------------------------------------- |
 | `src/routes/+page.svelte`   | The app. Connects state, sky and components                                     |
 | `src/routes/(legal)/`       | Impressum and privacy policy, plain documents without JavaScript                |
-| `src/env.ts`                | Build variables: the operator's name, address and contact                       |
+| `src/env.ts`                | Build variables: address of the app, operator's name, address and contact       |
 | `src/lib/weather/`          | Weather adapter, data model and calculations without browser objects            |
 | `src/lib/weather/fixtures/` | Recorded API responses for the tests                                            |
 | `src/lib/sky/`              | Rendered sky: WebGL renderer, its shaders and the mapping from weather to scene |
@@ -287,6 +287,19 @@ The address names the place on the screen, for example `/#stuttgart-2825297`. It
 The service worker only runs in a production build, so use `npm run build` and `npm run preview` to try it.
 
 The app icons in `static/icons/` are rendered from `src/lib/assets/app-icon.svg`: 192 and 512 pixels with round corners, and full-bleed for Android (maskable, 512) and iOS (180).
+
+## Link preview
+
+Messengers and social networks show a preview of a shared link. They read the delivered HTML and run no scripts, so the tags are part of the prerendered start page.
+
+- `static/link-preview.jpg` was rendered with the app's own sky and shows a temperature curve without numbers, because it could never be up to date.
+- The image and the title contain neither text nor the name of the app, as [Apple recommends](https://developer.apple.com/documentation/technotes/tn3156-create-rich-previews-for-messages). The apps show the domain next to it. Sun and curve stay visible when an app crops the image to a square.
+- [WhatsApp](https://developers.facebook.com/documentation/business-messaging/whatsapp/link-previews/) wants images below 600 kB and descriptions of about 80 characters.
+- Services keep a copy of the image for a long time. Give a new image a new name.
+- The image is in `static/`, not in `src/lib/assets/`. The service worker would otherwise store it on every device, because the start page names it.
+- The image needs a full address, which the build reads from [`SITE_ORIGIN`](deployment.md#address-for-link-previews). Without it, links are shown without an image.
+- `og:url` and a canonical link are missing on purpose. Safari and some services would share that address instead of the open one, and a link to a place would lose its place. WhatsApp's documentation lists `og:url` as required, so check the preview there after changes.
+- The legal pages have no preview, because the [bot check](deployment.md#bot-check) stops the services anyway.
 
 ## Changing the app
 

@@ -20,6 +20,12 @@ Cloudflare builds the app from GitHub. A push to `main` updates the live app, an
 
 To set it up again, open **Workers & Pages** in the [Cloudflare dashboard](https://dash.cloudflare.com/), select **Create application** and **GitHub**, choose this repository and enter the values above ([Cloudflare documentation](https://developers.cloudflare.com/workers/ci-cd/builds/)).
 
+## Address for link previews
+
+The [preview of a shared link](architecture.md#link-preview) needs the full address of its image. The address of the app must not be part of the repository, so the build reads it from the variable `SITE_ORIGIN`, for example `https://example.com`.
+
+Add it for production in the same place as the [operator details](#operator-details) and start a new build. Without the variable, for example in previews of pull requests, links are shown without an image. With an invalid address, the build fails.
+
 ## Operator details
 
 The Impressum and the privacy policy show who runs the app. These values are personal and must never be written into the repository. The build reads them from variables:
