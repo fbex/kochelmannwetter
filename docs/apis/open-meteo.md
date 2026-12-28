@@ -82,7 +82,7 @@ This happens quickly on cloud and CI servers, because many users share the same 
 
 ## Place search
 
-`GET https://geocoding-api.open-meteo.com/v1/search?name=München&count=5&language=de`
+`GET https://geocoding-api.open-meteo.com/v1/search?name=München&count=6&language=de`
 
 - Finds place names and postal codes. The data comes from GeoNames.
 - Two characters return exact matches only, three or more also match prefixes.
