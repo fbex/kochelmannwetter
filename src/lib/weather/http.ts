@@ -2,10 +2,14 @@ import { WeatherError } from './types.ts';
 
 export type Fetch = typeof globalThis.fetch;
 
-/** Fetches a URL and turns network failures into a WeatherError. Aborts are passed through. */
+/** Without a limit, a weak connection would keep the app waiting for minutes. */
+const TIMEOUT = 10_000;
+
+/** Fetches a URL and turns network failures into a WeatherError. Aborts by the caller are passed through. */
 export async function request(url: URL, fetch: Fetch, signal?: AbortSignal): Promise<Response> {
+	const timeout = AbortSignal.timeout(TIMEOUT);
 	try {
-		return await fetch(url, { signal });
+		return await fetch(url, { signal: signal ? AbortSignal.any([signal, timeout]) : timeout });
 	} catch (cause) {
 		if (signal?.aborted) throw cause;
 		throw new WeatherError('network', `Could not reach ${url.host}`, { cause });

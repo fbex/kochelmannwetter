@@ -1,4 +1,5 @@
 import type { Place } from '../weather/types.ts';
+import { forgetForecast } from './forecasts.ts';
 import { load, save } from './storage.ts';
 
 /** Id of the place that comes from the device's location. */
@@ -40,6 +41,8 @@ export class Places {
 	}
 
 	select(place: Place): void {
+		// "Mein Standort" can be somewhere else next time, so its forecast must not outlive it.
+		if (place !== this.selected) forgetForecast(HERE_ID);
 		this.selected = place;
 		save('selected', place);
 	}

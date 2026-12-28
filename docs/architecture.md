@@ -11,6 +11,7 @@ flowchart LR
   subgraph Browser
     UI[User interface] <--> A[Weather adapter]
     UI <--> S[(Local storage)]
+    SW[Service worker<br>copy of the app] --> UI
   end
   A <--> OM[Open-Meteo<br>forecast, place search]
   A <--> BS[Bright Sky<br>alerts, radar later]
@@ -18,7 +19,8 @@ flowchart LR
 
 - **User interface:** only knows the app's own data model, never an API response. All visible text is German.
 - **Weather adapter:** calls the APIs and translates their responses into the app's data model. API addresses, field names and weather codes appear only here.
-- **Local storage:** favourites, last selected place and theme.
+- **Local storage:** favourites, last selected place, theme and the last forecast of up to 12 places.
+- **Service worker:** keeps a copy of the app's own files, so that it starts without a network. It ignores the weather services.
 
 ## Structure
 
@@ -31,6 +33,7 @@ flowchart LR
 | `src/lib/weather/fixtures/` | Recorded API responses for the tests                                            |
 | `src/lib/sky/`              | Rendered sky: WebGL renderer, its shaders and the mapping from weather to scene |
 | `src/lib/state/`            | Reactive state: places, weather, theme and access to local storage              |
+| `src/service-worker/`       | Offline copy of the app. Has its own TypeScript settings, because it is no page |
 | `src/lib/format/`           | German number formats, times and descriptions                                   |
 | `src/lib/components/`       | Svelte components                                                               |
 
@@ -88,7 +91,37 @@ The sky has to look sharp on displays with a high pixel density, up to 5K, witho
 3. If Bright Sky fails, the forecast stays usable. The user interface then says that alerts are currently unavailable. A failure must never look like "no alerts".
 4. Tests run against recorded responses, not against the live APIs.
 
+## Offline use
+
+| Situation                              | What the app does                                                                                                    |
+| -------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| Start with a saved forecast            | Shows it at once with its time ("Stand 16:45 Uhr") and loads the current one                                         |
+| No network                             | Keeps the saved forecast and its time and says that there is no connection                                           |
+| Saved forecast older than about 2 days | Shows the error message, because the forecast no longer covers the next 24 hours                                     |
+| Alerts                                 | Are never saved. Until the service answers, the app says that they are being loaded, later that they are unavailable |
+| Network is back                        | Loads immediately                                                                                                    |
+
+- The forecast is saved in the app's own data model, not as an API response in the service worker. This way its age is known, and the service worker does not need to know the weather services.
+- Forecasts are saved under the id of their place, without coordinates. The forecast for "Mein Standort" is deleted as soon as another place or a new position is chosen.
+- When the `Forecast` type changes, raise the number in the key in `src/lib/state/forecasts.ts`. Otherwise the app would misread old data.
+- The service worker stores only the start page and the files with a hash in their name. All other pages always come from the network, because the host can put a bot check in front of them.
+- Requests to the weather services end after 10 seconds. A weak connection then counts as none.
+
+### How a new version arrives
+
+1. The start page always comes from the network first. The copy is only used if there is no answer within 4 seconds, so a visit after a deployment shows the new version.
+2. Every start looks for a new service worker. It downloads the new copy, takes over immediately and deletes the old one.
+3. An installed app can stay open for days. SvelteKit looks for a new version when the app comes to the front, and the app reloads as soon as it is in the background again.
+
+The service worker only runs in a production build, so use `npm run build` and `npm run preview` to try it.
+
+The app icons in `static/icons/` are rendered from `src/lib/assets/app-icon.svg`: 192 and 512 pixels with round corners, and full-bleed for Android (maskable, 512) and iOS (180).
+
 ## Decisions
+
+### Own service worker instead of a plugin
+
+SvelteKit builds and registers `src/service-worker/` and provides the list of files. What is left is short, and a plugin such as Vite PWA would add a dependency for it.
 
 ### No backend in version 1
 
@@ -126,6 +159,10 @@ Reconsider this as soon as an API requires a secret key or a proxy, push alerts 
 - Vitest requires 90 % line coverage for the weather adapter, the formats and the mapping from weather to sky. This code needs no browser and is cheap to test.
 - Components, state and the renderer have no minimum. The browser tests cover them by what a user can do. Merging both kinds of coverage would need code of our own and says little about the quality of the tests.
 
+### Browser tests with reduced motion
+
+CI has no graphics card, so the moving sky took up the whole processor and tests ran into their time limit. They now run with reduced motion, which draws the sky only when something changes. One test covers the moving sky.
+
 ### Old page
 
 The new app replaces the old joke page. Its last version, including the retro theme, is commit [`39bbb5b`](https://github.com/fbex/kochelmannwetter/tree/39bbb5b) and serves as the template for the later retro theme.
@@ -137,6 +174,7 @@ The new app replaces the old joke page. Its last version, including the retro th
 - The IP address and rounded coordinates are sent to Open-Meteo and Bright Sky. The footer says so.
 - Bright Sky is only asked for places in Germany or when the country is unknown.
 - Fonts are served by the app itself.
+- Saved forecasts stay on the device and contain no coordinates.
 - No tracking, no accounts. The only cookie comes from Cloudflare's [bot check](deployment.md#bot-check) in front of the legal pages.
 
 The page `/datenschutz` tells users the same in German. It describes what the code does, so change it in the same pull request whenever the app stores or sends something new, uses another service or moves to another host. What it says about the services comes from their own policies, read on 2026-12-27: [Cloudflare](https://www.cloudflare.com/privacypolicy/), [Open-Meteo](https://open-meteo.com/en/terms), [Bright Sky](https://brightsky.dev/privacy/).

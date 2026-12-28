@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { describeAge } from '#lib/format/describe.ts';
 	import {
 		formatDuration,
 		formatNumber,
@@ -10,6 +11,8 @@
 	import { daylightKind } from '#lib/weather/sun.ts';
 	import type { Forecast, Place } from '#lib/weather/types.ts';
 
+	const HOUR = 3_600_000;
+
 	let {
 		forecast,
 		place,
@@ -20,6 +23,10 @@
 	const current = $derived(forecast.current);
 	const day = $derived(forecast.daily.find(({ date }) => date === today) ?? forecast.daily[0]);
 	const daylight = $derived(daylightKind(now, place.latitude));
+	/** Wind and humidity are measured, not forecast, so old values name their time. */
+	const age = $derived(
+		now - current.time > HOUR ? describeAge(current.time, now, forecast.utcOffsetSeconds) : ''
+	);
 	const time = $derived((instant: number) => formatTime(instant, forecast.utcOffsetSeconds));
 
 	/** Position of the sun on its arc, null while it is below the horizon. */
@@ -64,7 +71,7 @@
 	</div>
 	<div class="fact">
 		<div>
-			<h3>Wind</h3>
+			<h3>Wind{age && `, ${age}`}</h3>
 			<p>
 				{formatNumber(current.windSpeed)} km/h aus {formatWindDirection(current.windDirection)}
 			</p>
@@ -90,6 +97,7 @@
 			<h3>Luftfeuchte</h3>
 			<p>{formatPercent(current.humidity)}</p>
 			<div class="scale humidity" style:--value={current.humidity} aria-hidden="true"></div>
+			{#if age}<small>{age}</small>{/if}
 		</div>
 		{#if day.uvIndex !== null}
 			<div>
@@ -124,6 +132,7 @@
 
 	.scales {
 		grid-template-columns: repeat(2, minmax(0, 1fr));
+		align-items: start;
 		gap: 32px;
 	}
 
@@ -229,6 +238,10 @@
 		height: 6px;
 		margin-top: 14px;
 		border-radius: 3px;
+	}
+
+	.scale + small {
+		margin-top: 9px;
 	}
 
 	.scale::after {

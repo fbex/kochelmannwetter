@@ -19,6 +19,8 @@ export default defineConfig({
 		// load once delayed the page for so long that tests failed on slow machines.
 		contextOptions: { reducedMotion: 'reduce' },
 		trace: 'on-first-retry',
+		// Only the offline tests need it. Elsewhere every page load would fill its cache.
+		serviceWorkers: 'block',
 		// Set this where a browser is already installed. Playwright uses its own by default.
 		launchOptions: { executablePath: process.env.CHROMIUM_PATH }
 	},

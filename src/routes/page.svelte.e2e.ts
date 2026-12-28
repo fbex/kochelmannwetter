@@ -1,26 +1,6 @@
-import { expect, test, type Page } from '@playwright/test';
-import alerts from '../lib/weather/fixtures/alerts-munich.json' with { type: 'json' };
-import forecast from '../lib/weather/fixtures/forecast-munich.json' with { type: 'json' };
+import { expect, test } from '@playwright/test';
 import places from '../lib/weather/fixtures/places-muenchen.json' with { type: 'json' };
-
-/** Answers all weather services with recorded responses. Nothing leaves the test. */
-async function mockServices(page: Page) {
-	await page.clock.setFixedTime('2026-12-27T15:50:00Z');
-	await page.route('https://geocoding-api.open-meteo.com/**', (route) =>
-		route.fulfill({ json: places })
-	);
-	await page.route('https://api.open-meteo.com/**', (route) => route.fulfill({ json: forecast }));
-	await page.route('https://api.brightsky.dev/**', (route) => route.fulfill({ json: alerts }));
-}
-
-async function chooseMunich(page: Page) {
-	await page.getByRole('button', { name: 'Ort suchen' }).first().click();
-	await page.getByLabel('Ort oder Postleitzahl').fill('München');
-	await page
-		.getByRole('button', { name: /München.*Bayern/ })
-		.first()
-		.click();
-}
+import { chooseMunich, mockServices } from './e2e-helpers.ts';
 
 test.beforeEach(async ({ page }) => {
 	await mockServices(page);
@@ -145,6 +125,13 @@ test('uses the location of the device', async ({ page, context }) => {
 	await page.getByRole('button', { name: 'Meinen Standort verwenden' }).click();
 	expect(new URL((await request).url()).searchParams.get('latitude')).toBe('48.14');
 	await expect(page.getByRole('button', { name: 'Mein Standort' })).toBeVisible();
+});
+
+test('moves the sky unless the system or the user reduces motion', async ({ page }) => {
+	await expect(page.getByRole('button', { name: 'Bewegung starten' })).toBeVisible();
+	await page.emulateMedia({ reducedMotion: 'no-preference' });
+	await page.getByRole('button', { name: 'Bewegung anhalten' }).click();
+	await expect(page.getByRole('button', { name: 'Bewegung starten' })).toBeVisible();
 });
 
 test('keeps the focus when a dialog closes and when a retry ends', async ({ page }) => {

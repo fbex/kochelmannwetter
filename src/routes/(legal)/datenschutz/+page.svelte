@@ -111,6 +111,11 @@
 			gewählte helle oder dunkle Design, damit du sie beim nächsten Besuch wiederfindest. Ich habe
 			darauf keinen Zugriff. Die Einträge bleiben, bis du die Websitedaten im Browser löschst.
 		</p>
+		<p>
+			Damit die App auch ohne Netz startet, speichert dein Browser außerdem eine Kopie der App und
+			die letzte Vorhersage von bis zu zwölf Orten. Die Vorhersage für deinen Standort löscht die
+			App, sobald du einen anderen Ort wählst.
+		</p>
 	</div>
 </section>
 

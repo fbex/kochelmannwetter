@@ -17,6 +17,10 @@ export interface Sample {
 	windSpeed: number;
 }
 
+/** False if a forecast is too old for the whole timeline. Its end would then be made up. */
+export const coversTimeline = ({ hourly }: Forecast, now: number): boolean =>
+	(hourly.at(-1)?.time ?? 0) >= now + TIMELINE_HOURS * HOUR;
+
 /** Weather at any moment, interpolated between the hourly values. */
 export function sampleAt(forecast: Forecast, time: number): Sample {
 	const { hourly, current } = forecast;

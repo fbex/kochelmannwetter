@@ -52,6 +52,10 @@ A security rule of the domain keeps scrapers away from the operator's address. I
 - Previews stay on `workers.dev` without the check. Never enter the operator details as variables for previews.
 - The check sets the cookie `cf_clearance`. The privacy policy mentions the check and the cookie. If the rule is removed, change the text as well.
 
+## Updates on devices
+
+Devices keep a copy of the app for offline use. [Architecture](architecture.md#how-a-new-version-arrives) explains how they get a new version. Never change the address of `service-worker.js` and never let it be cached for long: devices look for updates there.
+
 ## Manual deployment
 
 `npm run deploy` builds and uploads the app from your computer and asks you to sign in to Cloudflare. Add `-- --dry-run` to check everything without uploading.
