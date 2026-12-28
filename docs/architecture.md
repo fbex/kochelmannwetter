@@ -1,6 +1,8 @@
 # Architecture
 
-> **Status: in progress.** The base of the app exists: place search, favourites, current weather, forecast, alerts and the rain radar. The retro theme is not built yet. This document is completed when version 1 is finished.
+This document describes how the app is built and why. If you are new here, read the overview, [Structure](#structure) and [From a visit to the forecast](#from-a-visit-to-the-forecast) first. The other sections go into one topic each. [Changing the app](#changing-the-app) lists what belongs together when you add something.
+
+Still planned is a retro theme, see [Old page](#old-page).
 
 ## Overview
 
@@ -19,7 +21,7 @@ flowchart LR
 ```
 
 - **User interface:** only knows the app's own data model, never an API response. All visible text is German.
-- **Weather adapter:** calls the APIs and translates their responses into the app's data model. API addresses, field names and weather codes appear only here.
+- **Weather adapter:** calls the APIs and translates their responses into the app's data model. The addresses of the weather services, their field names and weather codes appear only here. The base map is no weather service, its address is in `src/lib/radar/style.ts`.
 - **Local storage:** favourites, last selected place, theme and the last forecast of up to 12 places.
 - **Service worker:** keeps a copy of the app's own files, so that it starts without a network. It ignores the weather services.
 
@@ -38,8 +40,113 @@ flowchart LR
 | `src/service-worker/`       | Offline copy of the app. Has its own TypeScript settings, because it is no page |
 | `src/lib/format/`           | German number formats, times and descriptions                                   |
 | `src/lib/components/`       | Svelte components                                                               |
+| `src/app.html`              | Page template. Applies the theme and connects early, before the app has loaded  |
+| `src/app.css`               | Colours, sizes and base styles for both modes                                   |
+| `static/`, `_headers`       | App icons, web app manifest, `robots.txt` and HTTP headers for the host         |
 
 `src/lib/weather/index.ts` is the entry point of the adapter. To replace a weather service, write a new adapter and export it there under the same name.
+
+The folders in `src/lib/` form layers. An arrow means "imports from":
+
+```mermaid
+flowchart TD
+  P[routes/+page.svelte] --> C[components]
+  P --> ST[state]
+  C --> ST
+  C --> SK[sky]
+  C --> R[radar]
+  C --> F[format]
+  ST --> W[weather]
+  SK --> W
+  R --> W
+  F --> W
+```
+
+- `weather` is at the bottom and knows none of the others. This keeps the services replaceable and the logic testable without a browser.
+- `sky`, `radar`, `format` and `state` do not know each other. Components and the page connect them.
+- The page also imports directly from the lower layers, which the drawing leaves out.
+
+## Data model
+
+`src/lib/weather/types.ts` defines everything the user interface knows about the weather.
+
+- **Fixed units:** °C, km/h and mm/h. Shares such as humidity and cloud cover range from 0 to 1.
+- **Moments are Unix timestamps in milliseconds.** The forecast carries the time difference of the place to UTC, and `src/lib/format/format.ts` turns a moment into local time only for display. The time zone of the device plays no role: someone in Berlin who looks up Tokyo reads Tokyo's time.
+- **Fourteen conditions** such as `light-rain` replace the numeric weather codes. Texts, icons and sky are derived from them.
+- **Precipitation is a rate** for the step that ends at its time, not a sum. Values with different step lengths can then be compared.
+
+Failures are part of the model, in two forms:
+
+| Data          | Failure                                                                                        | Reason                                                     |
+| ------------- | ---------------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
+| Forecast      | Throws a `WeatherError` with the reason `rate-limited`, `network` or `service`                 | Without a forecast there is nothing to show                |
+| Alerts, radar | Return `ok`, `not-covered` or `unavailable`. They only throw when the caller cancels a request | The page has to handle each case, and TypeScript checks it |
+
+`src/lib/weather/timeline.ts` answers what the weather is at any moment. `sampleAt` interpolates between the hours, prefers the current values close to now, and lets the 15-minute precipitation overrule an hour that is reported as dry. The temperature curve, the text and the sky all use it, so they cannot contradict each other.
+
+## From a visit to the forecast
+
+```mermaid
+sequenceDiagram
+  participant P as Page
+  participant S as Local storage
+  participant A as Weather adapter
+  participant W as Weather services
+  Note over P: Prerendered page, no weather yet
+  P->>S: Theme, favourites, selected place
+  P->>S: Saved forecast of the place
+  S-->>P: Shown at once with its time
+  par Forecast
+    P->>A: fetchForecast
+    A->>W: Open-Meteo
+    W-->>A: Response
+    A-->>P: Forecast
+    P->>S: Save
+  and Alerts
+    P->>A: fetchAlerts
+    A->>W: Bright Sky
+    W-->>A: Response
+    A-->>P: AlertResult
+  end
+```
+
+1. The page is built once for all visitors, so it cannot contain a place. Local storage is read after the page has started in the browser (`onMount`). Without a stored place, the page asks for one and loads nothing.
+2. Forecast and alerts load independently. Slow or missing alerts never hold back the forecast.
+3. Choosing another place cancels the requests of the previous one (`AbortController`). A late answer can therefore never show up under the wrong name.
+4. Once per minute, and when the tab or the network comes back, the page moves "now" forward. It loads again if the last successful answer is older than 15 minutes, because Open-Meteo updates its current values that often. After a failure, this means another try every minute. Hidden tabs load nothing.
+5. The open radar checks once per minute as well and loads new images after 5 minutes, the interval of the measurements.
+
+The class `Weather` in `src/lib/state/weather.svelte.ts` holds the result:
+
+| Field      | Meaning                                                                                              |
+| ---------- | ---------------------------------------------------------------------------------------------------- |
+| `forecast` | What the page shows. Survives a failed update as long as it covers the next 24 hours                 |
+| `saved`    | The forecast comes from an earlier visit and is not confirmed yet, so the page shows its time        |
+| `alerts`   | `null` while loading, which is not the same as "no alerts"                                           |
+| `error`    | Why the last attempt failed. Together with a forecast it is a note, without one it is the whole page |
+| `loading`  | A request is running                                                                                 |
+
+### Local storage
+
+All keys start with `kochelmannwetter:`.
+
+| Key           | Contents                          |
+| ------------- | --------------------------------- |
+| `selected`    | Selected place                    |
+| `favourites`  | List of places                    |
+| `theme`       | `light` or `dark`, only if chosen |
+| `forecasts-1` | Last forecast of up to 12 places  |
+
+- `src/lib/state/storage.ts` is the only access from the app and never throws. Storage can be blocked, full or hold broken data, so every value is checked when it is read.
+- The script in `src/app.html` runs before the app and reads `theme` and `selected` itself. When you rename these keys, change it as well.
+
+### How Svelte is used
+
+- **State lives in classes** with runes (`$state`, `$derived`), in files that end with `.svelte.ts`. The page creates one instance of each and hands values down as props. There are no global stores, so it is always visible where a value comes from.
+- **Weather data uses `$state.raw`.** It is only ever replaced as a whole. Plain `$state` would wrap every single value to notice changes that never happen.
+- **What can be calculated is not stored.** The page keeps the chosen hour, and `$derived` turns it into text, sky and curve.
+- **Attachments** (`{@attach …}`) connect code that draws by itself, such as the sky and the map, to an element. They create it, and the returned function removes it. Effects inside pass on new values without starting over.
+- **Native elements come first:** the time slider is a range input with a drawing on top, and the dialogs are `<dialog>` elements. Keyboard, focus and screen readers then work without code of our own.
 
 ## From weather to sky
 
@@ -70,7 +177,7 @@ flowchart LR
   O[OpenFreeMap] --> M[MapLibre] --> L
 ```
 
-- The radar is offered for places in Germany. For the location of the device, whose country is unknown, the answer to the alerts decides.
+- The radar is offered for places in Germany. For the location of the device, whose country is unknown, the answer to the alerts decides. If the alerts fail, the radar is offered as well, because the place may be covered.
 - MapLibre, the map and the radar images load when the radar is opened. MapLibre is by far the largest part of the app, about 400 kB compressed.
 - The graphics card colours the images, smooths the 1 km squares and blends between two images. The map stays sharp at every zoom level, and playing costs next to nothing.
 - The precipitation at the place forms the horizon of the map, as the temperature curve does for the sky. Map, timeline and legend share one colour scale, `src/lib/radar/scale.ts`.
@@ -158,6 +265,38 @@ The service worker only runs in a production build, so use `npm run build` and `
 
 The app icons in `static/icons/` are rendered from `src/lib/assets/app-icon.svg`: 192 and 512 pixels with round corners, and full-bleed for Android (maskable, 512) and iOS (180).
 
+## Changing the app
+
+| Change                     | What belongs to it                                                                                                                                                      |
+| -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Show another weather value | Request and translate it in the adapter, add it to `types.ts` and the recorded responses, raise the number of the key in `forecasts.ts`, update the document of the API |
+| Replace a weather service  | New adapter with the same functions, exported in `src/lib/weather/index.ts`. Update the credits in the footer, the privacy policy and `docs/apis/`                      |
+| Use another service        | The same, and decide what the app says when the service fails                                                                                                           |
+| Show something in the sky  | Add a plain number to `Scene`, derive it from the weather in `sceneFrom` with a test, pass it to a shader in `renderer.ts`. The renderer eases all numbers on its own   |
+| Store something            | Use `storage.ts` with a check of the stored value, and mention it in the privacy policy                                                                                 |
+| Add a page                 | It is prerendered like all others. It works offline only if the service worker stores it, see [Offline use](#offline-use)                                               |
+
+## Tests
+
+| Kind          | Files                        | Covers                                                                                       |
+| ------------- | ---------------------------- | -------------------------------------------------------------------------------------------- |
+| Unit tests    | `*.spec.ts` next to the code | Logic without a browser: adapter, formats, colour scales and the mapping from weather to sky |
+| Browser tests | `src/routes/*.e2e.ts`        | What a user can do, in the production build: main page, radar, offline use                   |
+
+- Nothing calls the live services. Unit tests pass the recorded responses to the adapter through its `fetch` option. Browser tests intercept the requests (`src/routes/e2e-helpers.ts`) and set the clock to the time of the recording.
+- The offline tests are the only ones that allow the service worker. In the others, it would answer from its copy and fill it on every page load.
+- Failures get tests of their own, for example missing alerts, an exhausted limit or a map without tiles.
+- How the sky looks is not tested automatically. Look at it in both modes and at both sizes.
+
+[Coverage only for the logic](#coverage-only-for-the-logic) and [Browser tests with reduced motion](#browser-tests-with-reduced-motion) explain two decisions behind this.
+
+## Known limits
+
+- **Change to or from summer time:** the app uses one time difference for the whole forecast. While a clock change lies within the forecast, times after it can be off by an hour.
+- **Alerts and radar** exist for Germany only.
+- **The own location has no place name**, because no service in use offers one for coordinates.
+- **All services are free and give no guarantee.** Each can fail on its own, and the rest of the app keeps working. Only without the forecast there is nothing left but the last saved one.
+
 ## Decisions
 
 ### Own service worker instead of a plugin
@@ -204,7 +343,7 @@ Reconsider this as soon as an API requires a secret key or a proxy, push alerts 
 
 ### Coverage only for the logic
 
-- Vitest requires 90 % line coverage for the weather adapter, the formats and the mapping from weather to sky. This code needs no browser and is cheap to test.
+- Vitest requires 90 % line coverage for the weather adapter, the formats, the mapping from weather to sky and the colour scale of the radar. This code needs no browser and is cheap to test.
 - Components, state and the renderer have no minimum. The browser tests cover them by what a user can do. Merging both kinds of coverage would need code of our own and says little about the quality of the tests.
 
 ### Browser tests with reduced motion
