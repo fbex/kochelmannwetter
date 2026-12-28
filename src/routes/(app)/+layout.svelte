@@ -11,7 +11,7 @@
 	import Overview from '#lib/components/Overview.svelte';
 	import RadarDialog from '#lib/components/RadarDialog.svelte';
 	import SearchDialog from '#lib/components/SearchDialog.svelte';
-	import UsualLook from '#lib/components/UsualLook.svelte';
+	import Modern from '#lib/components/Modern.svelte';
 	import {
 		describeAge,
 		describeAlerts,
@@ -265,7 +265,7 @@
 		onalerts={() => (openDialog = 'alerts')}
 	/>
 {:else}
-	<UsualLook
+	<Modern
 		places={places.tabs}
 		{place}
 		{forecast}

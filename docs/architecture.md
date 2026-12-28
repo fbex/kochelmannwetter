@@ -74,7 +74,7 @@ flowchart TD
 | `View` in `state/view.svelte.ts`       | What is shown: the place, also one from a link, its weather and the chosen moment                |
 | `momentAt` in `components/moment.ts`   | Text and sky of the chosen moment                                                                |
 | `format/describe.ts`                   | Texts about alerts and about missing or old data                                                 |
-| `UsualLook.svelte`, `Retro.svelte`     | One for each look. They show what they are given and report clicks, but keep no state of the app |
+| `Modern.svelte`, `Retro.svelte`        | One for each look. They show what they are given and report clicks, but keep no state of the app |
 | `LinkPreview.svelte`, `Credits.svelte` | Preview for messengers, and the sources at the end of the page in both looks                     |
 
 ## Data model
@@ -201,7 +201,7 @@ The overview shows the favourites and the selected place at the same moment. Eac
 
 ## Retro look
 
-`/retro` shows the app as a homepage of the nineties, after the [old page](#old-page). It is a second look for the same app, not a second app: the page keeps the state, the addresses, the dialogs and all texts about failures, and `src/lib/retro/Retro.svelte` only shows them differently. Its counterpart is `src/lib/components/UsualLook.svelte`.
+`/retro` shows the app as a homepage of the nineties, after the [old page](#old-page). It is a second look for the same app, not a second app: the page keeps the state, the addresses, the dialogs and all texts about failures, and `src/lib/retro/Retro.svelte` only shows them differently. Its counterpart is `src/lib/components/Modern.svelte`.
 
 - **The address decides**, so the look can be shared, also with a place: `/retro#stuttgart-2825297`. Nothing is stored, and the start page always has the usual look. `(app)/+layout.svelte` draws the app for both addresses, so changing the look keeps the place and the moment. The pages below it are empty.
 - **Only `/retro` loads the code.** Its `+page.ts` imports `src/lib/retro/` and hands it to the layout. A dynamic import would hide the code from the page, and with it from the offline copy. Visitors of the usual look load neither its code nor its font. The offline copy contains both looks.

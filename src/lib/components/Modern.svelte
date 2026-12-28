@@ -13,7 +13,7 @@
 	import Sky from './Sky.svelte';
 
 	/**
-	 * The usual look of the app, the counterpart to the retro look in src/lib/retro/. The layout
+	 * The usual, modern look of the app, the counterpart to Retro.svelte in src/lib/retro/. The layout
 	 * above it keeps the state and the dialogs, this component only shows them.
 	 */
 	let {
