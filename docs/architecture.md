@@ -237,6 +237,19 @@ Safari on iOS 26 and later also shows the page behind the floating toolbar at th
 4. The same goes for the radar: missing or old images must never look like dry weather.
 5. Tests run against recorded responses, not against the live APIs.
 
+## Links to places
+
+The address names the place on the screen, for example `/#stuttgart-2825297`. It can be shared, stored as a bookmark and reloaded.
+
+- Only the number counts. It is the id of the place from the search, which is the one of [GeoNames](https://www.geonames.org/) and therefore not tied to Open-Meteo. The name is there for people, and the app corrects it. `src/lib/format/place-link.ts` writes and reads this part of the address.
+- The place comes from the device if it is stored there, otherwise from [Open-Meteo](apis/open-meteo.md#place-by-id). Known places therefore also open without a network.
+- A place opened by a link does not become the chosen place, only its forecast is saved. The next visit without a link shows the user's own place again, and it keeps its tab in the meantime.
+- "Mein Standort" has no id. While it is selected, the address contains nothing behind `#` and there is no button to share it. Rounded coordinates would still tell others where somebody lives.
+- A link that leads nowhere says so. It never shows the user's own place instead, because that would look like the linked one.
+- The app replaces the current entry in the history instead of adding one, so that "back" leaves the app and does not walk through every tab.
+- The button opens the share menu of the system. Browsers without one copy the link.
+- The start page must not name a canonical address (`rel="canonical"`, `og:url`). Browsers and messengers would share that one, and the place would be lost.
+
 ## Offline use
 
 | Situation                              | What the app does                                                                                                    |
@@ -311,6 +324,12 @@ SvelteKit builds and registers `src/service-worker/` and provides the list of fi
 
 Reconsider this as soon as an API requires a secret key or a proxy, push alerts are added, or visitors' IP addresses should no longer reach the weather services.
 
+### Places behind `#` instead of a path
+
+- The host never learns which place somebody looks at.
+- There is still only one page. Paths such as `/ort/stuttgart` would need a rule at the host and in the service worker.
+- The price: messengers see the same page for every link, so all links have the same preview. A preview per place needs a server. Links that are already in use would keep working next to it.
+
 ### SvelteKit instead of Svelte with Vite only
 
 - The Svelte team [recommends SvelteKit](https://svelte.dev/docs/svelte/getting-started) for new projects. It is built on Vite.
@@ -357,7 +376,8 @@ The new app replaces the old joke page. Its last version, including the retro th
 ## Privacy
 
 - The location is requested only after a click and is rounded before any request.
-- Without a stored place, the app does not connect to any weather service on its own.
+- Without a stored place or a link to a place, the app does not connect to any weather service on its own.
+- The address names the place only behind `#`, which browsers never send to the host. The location of the device never appears there, see [Links to places](#links-to-places).
 - The IP address and rounded coordinates are sent to Open-Meteo and Bright Sky. The footer says so.
 - Opening the radar also sends the IP address to OpenFreeMap. The requested tiles reveal the visible map section. The radar says so.
 - Bright Sky is only asked for places in Germany or when the country is unknown.

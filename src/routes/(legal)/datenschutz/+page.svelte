@@ -56,9 +56,10 @@
 			Beides kommt von der OpenMeteo GmbH in der Schweiz. Für die Vorhersage sendet dein Browser die
 			Koordinaten des Ortes, auf zwei Nachkommastellen gerundet, also auf etwa einen Kilometer
 			genau. Bei der Ortssuche sendet er den eingegebenen Text schon während des Tippens, ab zwei
-			Zeichen. Open-Meteo sieht dabei auch deine IP-Adresse. Hast du schon einen Ort gewählt,
-			verbindet sich die App gleich beim Öffnen mit Open-Meteo, sonst erst, wenn du suchst oder
-			deinen Standort verwendest.
+			Zeichen. Open-Meteo sieht dabei auch deine IP-Adresse. Hast du schon einen Ort gewählt oder
+			öffnest du den Link zu einem Ort, verbindet sich die App gleich beim Öffnen mit Open-Meteo,
+			sonst erst, wenn du suchst oder deinen Standort verwendest. Kennt dein Gerät den Ort eines
+			Links noch nicht, fragt die App ihn anhand seiner Nummer bei Open-Meteo ab.
 		</p>
 		<p>
 			Open-Meteo speichert nach eigenen Angaben Protokolle, die IP-Adressen und Koordinaten
@@ -121,6 +122,23 @@
 		<p>
 			Die Erlaubnis kannst du jederzeit in den Einstellungen deines Browsers zurücknehmen. Wie der
 			Browser den Standort bestimmt, entscheidet er selbst.
+		</p>
+	</div>
+</section>
+
+<section>
+	<h2>Links zu Orten</h2>
+	<div>
+		<p>
+			Die Adresse im Browser nennt den gezeigten Ort, zum Beispiel „#stuttgart-2825297“. So kannst
+			du ihn als Lesezeichen speichern oder den Link teilen. Der Teil hinter dem „#“ bleibt im
+			Browser, Cloudflare erfährt ihn nicht. Er kann aber wie jede Adresse im Verlauf deines
+			Browsers stehen, und wer den Link von dir bekommt, sieht den Ort. „Mein Standort“ steht nie in
+			der Adresse und lässt sich nicht teilen.
+		</p>
+		<p>
+			Wenn du auf „Teilen“ tippst, öffnet sich das Menü deines Geräts oder der Link landet in der
+			Zwischenablage. Wohin er geht, entscheidest du, und die App erfährt es nicht.
 		</p>
 	</div>
 </section>
