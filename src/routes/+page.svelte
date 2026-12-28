@@ -314,7 +314,7 @@
 	.hero {
 		position: relative;
 		isolation: isolate;
-		height: clamp(640px, 100svh, 1400px);
+		height: var(--sky-height);
 		overflow: hidden;
 		background: linear-gradient(#1f3a63, #6f8db3);
 		color: #fff;

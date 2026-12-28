@@ -64,6 +64,17 @@ test('says how long it stays dry and loads the map only when opened', async ({ p
 	await expect(button).toBeFocused();
 });
 
+test('takes the sky away from behind the status bar while it is open', async ({ page }) => {
+	await open(page);
+	const beyond = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+	await page.getByRole('button', { name: 'Regenradar' }).click();
+	await expect(dialogOf(page)).toHaveCSS('background-color', await beyond());
+
+	const radarColor = await beyond();
+	await page.keyboard.press('Escape');
+	await expect.poll(beyond).not.toBe(radarColor);
+});
+
 test('travels through the images with the keyboard', async ({ page }) => {
 	await open(page);
 	await page.getByRole('button', { name: 'Regenradar' }).click();

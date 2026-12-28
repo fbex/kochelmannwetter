@@ -1,5 +1,12 @@
 @import '@fontsource-variable/mona-sans/wght.css';
 
+/* Colour of the sky at its upper edge. Sky.svelte keeps it up to date. Registered, so that it fades. */
+@property --sky-edge {
+	syntax: '<color>';
+	inherits: true;
+	initial-value: #1f3a63;
+}
+
 :root {
 	color-scheme: light dark;
 	--background: light-dark(#fbfbfa, #090b10);
@@ -14,6 +21,9 @@
 	--page-padding: max(20px, 4vw);
 	/* Wider on very large displays. Relative to the parent, see also Horizon.svelte. */
 	--page-width: clamp(1180px, 60%, 1560px);
+	--sky-height: clamp(640px, 100svh, 1400px);
+	/* Distance from the top of the page to the temperature curve, about where its ground begins. */
+	--horizon: calc(var(--sky-height) - 150px);
 }
 
 :root[data-theme='light'] {
@@ -42,6 +52,46 @@ body {
 	overflow-x: clip;
 	-webkit-font-smoothing: antialiased;
 	-moz-osx-font-smoothing: grayscale;
+}
+
+/* Lies on top of the background of the body, which only shows beyond the edges of the page. */
+.page {
+	background: var(--background);
+}
+
+/*
+ * Safari shows the background colour of the body behind the status bar and the toolbar. It is the
+ * colour of the sky until the horizon has left the page, then the usual one.
+ */
+@supports (animation-timeline: scroll()) {
+	body {
+		animation: below-the-horizon step-end both;
+		animation-timeline: scroll(root);
+		animation-range: 0 var(--horizon);
+	}
+
+	/* Phones also show the colour below the end of a short page, where the ground is. */
+	@media (pointer: coarse) {
+		body {
+			animation-range: 0 min(var(--horizon), 100% - 24px);
+		}
+	}
+
+	@keyframes below-the-horizon {
+		from {
+			background-color: var(--sky-edge);
+		}
+
+		to {
+			background-color: var(--background);
+		}
+	}
+}
+
+@media (prefers-reduced-motion: no-preference) {
+	:root {
+		transition: --sky-edge 0.3s linear;
+	}
 }
 
 button {

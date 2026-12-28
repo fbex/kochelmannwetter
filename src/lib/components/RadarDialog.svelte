@@ -157,7 +157,7 @@
 	}
 </script>
 
-<dialog aria-label="Regenradar für {place.name}" {@attach openModal} {onclose}>
+<dialog class="radar" aria-label="Regenradar für {place.name}" {@attach openModal} {onclose}>
 	{#key attempt}
 		<div class="map" {@attach drawMap}></div>
 	{/key}
@@ -250,6 +250,11 @@
 </dialog>
 
 <style>
+	/* The radar covers the sky, so the sky must not continue behind the status bar. See app.css. */
+	:global(body:has(.radar)) {
+		animation: none;
+	}
+
 	dialog {
 		width: 100vw;
 		max-width: none;

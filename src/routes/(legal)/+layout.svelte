@@ -36,10 +36,15 @@
 <footer class="page-width"><LegalLinks /></footer>
 
 <style>
+	/* The sky is much lower here. See app.css. */
+	:global(:root) {
+		--horizon: 190px;
+	}
+
 	header {
 		position: relative;
 		padding-block: 14px 92px;
-		background: linear-gradient(#1f3a63, #6f8db3);
+		background: linear-gradient(var(--sky-edge), #6f8db3);
 		color: #fff;
 	}
 
