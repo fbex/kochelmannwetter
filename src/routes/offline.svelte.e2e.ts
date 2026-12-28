@@ -42,6 +42,20 @@ test.describe('without a network', () => {
 		await expect(page.getByRole('listitem')).toHaveCount(10);
 	});
 
+	test('opens the link of a place that is on the device', async ({ page }) => {
+		await page.goto('about:blank'); // leaves the app
+		await page.goto('/#muenchen-2867714');
+		await expect(page.getByText('Jetzt, Stand 16:45 Uhr')).toBeVisible();
+	});
+
+	test('says so when the place of a link is not on the device', async ({ page }) => {
+		await page.goto('/#stuttgart-2825297');
+		await expect(
+			page.getByRole('heading', { name: 'Der Ort lässt sich nicht laden' })
+		).toBeVisible();
+		await expect(page.getByRole('alert')).toContainText('Keine Verbindung zum Wetterdienst');
+	});
+
 	test('never shows old alerts, but says that they are missing', async ({ page }) => {
 		await page.reload();
 		await expect(page.getByText('Amtliche Warnungen sind gerade nicht abrufbar.')).toBeVisible();

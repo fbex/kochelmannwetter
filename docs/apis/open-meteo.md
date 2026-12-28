@@ -122,6 +122,7 @@ The app only mentions pollen from "moderate" on. Otherwise it shows nothing at a
 - Two characters return exact matches only, three or more also match prefixes.
 - Some places are only known by their short name: "Kochel am See" returns nothing, "Kochel" does. The adapter repeats an empty search without the addition.
 - Many places share a name, so the result list always shows `admin1` (the federal state) and `country`.
+- The `id` is the one of GeoNames. The app uses it in links to places.
 - Looking up a place name from coordinates is not documented. The user's own location is therefore labelled "Mein Standort".
 
 ```json
@@ -140,3 +141,10 @@ The app only mentions pollen from "moderate" on. Otherwise it shows nothing at a
 	]
 }
 ```
+
+### Place by id
+
+`GET https://geocoding-api.open-meteo.com/v1/get?id=2867714&language=de`
+
+- Returns one place with the same fields as the search, without the surrounding `results`. Checked on 2026-12-28.
+- Unknown ids are answered with status 400 and `"reason": "Location ID not found."`, not with 404. Values that are no 32-bit number also get 400.

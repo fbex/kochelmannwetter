@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import forecastResponse from './fixtures/forecast-munich.json';
 import placesResponse from './fixtures/places-muenchen.json';
-import { fetchForecast, searchPlaces, toForecast } from './open-meteo.ts';
+import { fetchForecast, fetchPlace, searchPlaces, toForecast } from './open-meteo.ts';
 import { WeatherError } from './types.ts';
 
 const respondWith = (body: unknown, status = 200) =>
@@ -101,5 +101,28 @@ describe('searchPlaces', () => {
 
 	it('returns an empty list if nothing was found', async () => {
 		expect(await searchPlaces('xyz', { fetch: respondWith({}) })).toEqual([]);
+	});
+});
+
+describe('fetchPlace', () => {
+	it('returns the same place as the search', async () => {
+		const [munich] = await searchPlaces('München', { fetch: respondWith(placesResponse) });
+		const fetch = respondWith(placesResponse.results[0]);
+		expect(await fetchPlace(munich.id, { fetch })).toEqual(munich);
+		expect((fetch.mock.calls[0][0] as URL).search).toBe('?id=2867714&language=de');
+	});
+
+	it('returns null for an unknown id', async () => {
+		const fetch = respondWith({ reason: 'Location ID not found.', error: true }, 400);
+		expect(await fetchPlace('1', { fetch })).toBeNull();
+	});
+
+	it('does not mistake a failure for an unknown id', async () => {
+		await expect(fetchPlace('1', { fetch: respondWith({}, 429) })).rejects.toMatchObject({
+			reason: 'rate-limited'
+		});
+		await expect(fetchPlace('1', { fetch: respondWith({}, 500) })).rejects.toMatchObject({
+			reason: 'service'
+		});
 	});
 });

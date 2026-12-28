@@ -4,6 +4,6 @@
  */
 export { fetchAlerts } from './bright-sky.ts';
 export { fetchRadar } from './bright-sky-radar.ts';
-export { fetchForecast, FORECAST_ORIGIN, searchPlaces } from './open-meteo.ts';
+export { fetchForecast, fetchPlace, FORECAST_ORIGIN, searchPlaces } from './open-meteo.ts';
 export { fetchAirQuality } from './open-meteo-air.ts';
 export * from './types.ts';
