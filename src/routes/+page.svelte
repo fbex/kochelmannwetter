@@ -314,11 +314,9 @@
 	.hero {
 		position: relative;
 		isolation: isolate;
-		height: clamp(640px, 100svh, 1400px);
+		height: var(--sky-height);
 		overflow: hidden;
 		background: linear-gradient(#1f3a63, #6f8db3);
-		view-timeline: --sky;
-		view-timeline-inset: 150px 0; /* about the height of the ground below the curve */
 		color: #fff;
 	}
 

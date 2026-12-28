@@ -424,7 +424,7 @@ export class SkyRenderer {
 			return;
 		this.#edge = edge;
 		const channels = edge.map((value) => (value / 255).toFixed(4)).join(' ');
-		this.#onedge(`color(${gl.drawingBufferColorSpace} ${channels})`);
+		this.#onedge(`color(${gl.drawingBufferColorSpace ?? 'srgb'} ${channels})`);
 	}
 
 	/** Moves the scene towards its target. Jumps there while paused. */

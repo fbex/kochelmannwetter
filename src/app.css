@@ -21,6 +21,9 @@
 	--page-padding: max(20px, 4vw);
 	/* Wider on very large displays. Relative to the parent, see also Horizon.svelte. */
 	--page-width: clamp(1180px, 60%, 1560px);
+	--sky-height: clamp(640px, 100svh, 1400px);
+	/* Distance from the top of the page to the temperature curve, about where its ground begins. */
+	--horizon: calc(var(--sky-height) - 150px);
 }
 
 :root[data-theme='light'] {
@@ -58,26 +61,19 @@ body {
 
 /*
  * Safari shows the background colour of the body behind the status bar and the toolbar. It is the
- * colour of the sky until the horizon has left the page, then the usual one. The element with the
- * sky names the timeline and says how high its ground is.
+ * colour of the sky until the horizon has left the page, then the usual one.
  */
-@supports (animation-timeline: view()) {
+@supports (animation-timeline: scroll()) {
 	body {
-		timeline-scope: --sky;
 		animation: below-the-horizon step-end both;
-		animation-timeline: --sky;
-		animation-range: exit-crossing 0% exit-crossing 100%;
+		animation-timeline: scroll(root);
+		animation-range: 0 var(--horizon);
 	}
 
 	/* Phones also show the colour below the end of a short page, where the ground is. */
 	@media (pointer: coarse) {
 		body {
-			animation-name: below-the-horizon, end-of-the-page;
-			animation-timeline: --sky, scroll(root);
-			animation-range:
-				exit-crossing 0% exit-crossing 100%,
-				calc(100% - 24px) 100%;
-			animation-fill-mode: both, forwards;
+			animation-range: 0 min(var(--horizon), 100% - 24px);
 		}
 	}
 
@@ -86,13 +82,6 @@ body {
 			background-color: var(--sky-edge);
 		}
 
-		to {
-			background-color: var(--background);
-		}
-	}
-
-	@keyframes end-of-the-page {
-		from,
 		to {
 			background-color: var(--background);
 		}
