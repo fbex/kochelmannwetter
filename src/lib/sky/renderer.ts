@@ -80,6 +80,12 @@ const DRIFT_SPEED = 0.022;
 const CLOUD_INTERVAL = 1000 / 30;
 /** Rain and snow fall fast. Displays with more than 60 Hz would only cost battery. */
 const FAST_INTERVAL = 1000 / 60;
+/** Reading pixels makes the processor wait for the graphics card, so it happens rarely. */
+const EDGE_INTERVAL = 1000;
+/** The same while the weather changes. */
+const MOVING_EDGE_INTERVAL = 100;
+/** Smaller changes of the edge, from 0 to 255, are not worth painting the page again. */
+const EDGE_TOLERANCE = 2;
 /** Milliseconds by which a frame may come early. Displays are never exact. */
 const TOLERANCE = 4;
 
@@ -121,7 +127,7 @@ interface Resources {
 export class SkyRenderer {
 	readonly #canvas: HTMLCanvasElement;
 	readonly #gl: WebGL2RenderingContext;
-	readonly #ondrawn: (drawn: boolean) => void;
+	readonly #onedge: (color: string | null) => void;
 	readonly #abort = new AbortController();
 	readonly #resizeObserver: ResizeObserver;
 	readonly #intersectionObserver: IntersectionObserver;
@@ -160,18 +166,23 @@ export class SkyRenderer {
 	/** Position of the sun for which the atmosphere is drawn. */
 	#drawnSun = '';
 
+	/** Average colour of the upper edge, and when it was read. */
+	#edge: number[] | null = null;
+	#lastEdge = 0;
+
 	#flash = 0;
 	#nextFlash = 2;
 	#flashAgain = false;
 
 	/**
 	 * Returns null if the browser cannot draw the sky.
-	 * `ondrawn` tells whether the canvas shows a sky. While it does not, the CSS gradient should.
+	 * `onedge` gets the CSS colour of the sky at its upper edge whenever it changes, or null when
+	 * the canvas shows no sky. The CSS gradient should be visible then.
 	 */
 	static create(
 		canvas: HTMLCanvasElement,
 		scene: Scene,
-		ondrawn: (drawn: boolean) => void
+		onedge: (color: string | null) => void
 	): SkyRenderer | null {
 		const gl = canvas.getContext('webgl2', {
 			antialias: false,
@@ -184,20 +195,20 @@ export class SkyRenderer {
 			!gl?.getExtension('EXT_color_buffer_half_float')
 		)
 			return null;
-		return new SkyRenderer(canvas, gl, scene, ondrawn);
+		return new SkyRenderer(canvas, gl, scene, onedge);
 	}
 
 	private constructor(
 		canvas: HTMLCanvasElement,
 		gl: WebGL2RenderingContext,
 		scene: Scene,
-		ondrawn: (drawn: boolean) => void
+		onedge: (color: string | null) => void
 	) {
 		this.#canvas = canvas;
 		this.#gl = gl;
 		this.#scene = { ...scene };
 		this.#target = scene;
-		this.#ondrawn = ondrawn;
+		this.#onedge = onedge;
 		this.#tooSlow = isSoftware(gl);
 		if (this.#tooSlow) this.#level = QUALITY.length - 1;
 		if (this.#wide) gl.drawingBufferColorSpace = 'display-p3';
@@ -230,7 +241,8 @@ export class SkyRenderer {
 				this.#resources = null;
 				this.#pending = [];
 				this.#drawn = false;
-				this.#ondrawn(false);
+				this.#edge = null;
+				this.#onedge(null);
 			},
 			{ signal }
 		);
@@ -384,14 +396,36 @@ export class SkyRenderer {
 			this.#lastClouds = now;
 		}
 		this.#drawLens(resources);
-		if (!this.#drawn) this.#ondrawn(true);
 		this.#drawn = true;
 
 		const settling = this.#settled < (this.#tooSlow ? SLOW_SETTLE_FRAMES : SETTLE_FRAMES);
-		if (this.#visible && !document.hidden && (!still || settling)) {
-			this.#frameRequest = requestAnimationFrame(this.#frame);
+		const goesOn = this.#visible && !document.hidden && (!still || settling);
+		const edgeInterval = this.#moving ? MOVING_EDGE_INTERVAL : EDGE_INTERVAL;
+		if (!this.#edge || !goesOn || now - this.#lastEdge >= edgeInterval) {
+			this.#readEdge();
+			this.#lastEdge = now;
 		}
+		if (goesOn) this.#frameRequest = requestAnimationFrame(this.#frame);
 	};
+
+	/** Has to run right after drawing, because the browser clears the canvas afterwards. */
+	#readEdge(): void {
+		if (this.#edge && this.#flash > 0.05) return; // lightning is over before the next look
+		const gl = this.#gl;
+		const { width, height } = this.#canvas;
+		const pixels = new Uint8Array(width * 4);
+		gl.readPixels(0, height - 1, width, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+		const edge = [0, 0, 0];
+		pixels.forEach((value, i) => {
+			if (i % 4 < 3) edge[i % 4] += value / width;
+		});
+		const previous = this.#edge;
+		if (previous && edge.every((value, i) => Math.abs(value - previous[i]) < EDGE_TOLERANCE))
+			return;
+		this.#edge = edge;
+		const channels = edge.map((value) => (value / 255).toFixed(4)).join(' ');
+		this.#onedge(`color(${gl.drawingBufferColorSpace} ${channels})`);
+	}
 
 	/** Moves the scene towards its target. Jumps there while paused. */
 	#ease(seconds: number): boolean {

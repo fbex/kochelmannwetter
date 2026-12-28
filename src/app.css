@@ -1,5 +1,12 @@
 @import '@fontsource-variable/mona-sans/wght.css';
 
+/* Colour of the sky at its upper edge. Sky.svelte keeps it up to date. Registered, so that it fades. */
+@property --sky-edge {
+	syntax: '<color>';
+	inherits: true;
+	initial-value: #1f3a63;
+}
+
 :root {
 	color-scheme: light dark;
 	--background: light-dark(#fbfbfa, #090b10);
@@ -42,6 +49,40 @@ body {
 	overflow-x: clip;
 	-webkit-font-smoothing: antialiased;
 	-moz-osx-font-smoothing: grayscale;
+}
+
+/* Lies on top of the background of the body, which only shows beyond the edges of the page. */
+.page {
+	background: var(--background);
+}
+
+/*
+ * Safari continues the page behind the status bar with the background colour of the body. At the
+ * top that is the sky. Further down the bar covers real content, and the end of the page needs the
+ * usual background again.
+ */
+@supports (animation-timeline: scroll()) {
+	body {
+		animation: beyond-the-page step-end both;
+		animation-timeline: scroll(root);
+		animation-range: 0 100px;
+	}
+
+	@keyframes beyond-the-page {
+		from {
+			background-color: var(--sky-edge);
+		}
+
+		to {
+			background-color: var(--background);
+		}
+	}
+}
+
+@media (prefers-reduced-motion: no-preference) {
+	:root {
+		transition: --sky-edge 0.3s linear;
+	}
 }
 
 button {

@@ -17,6 +17,26 @@ test('finds a place and shows its weather', async ({ page }) => {
 	await expect(page).toHaveTitle('München · Kochelmannwetter');
 });
 
+test('continues the sky beyond the upper edge of the page', async ({ page }) => {
+	await chooseMunich(page);
+	await expect(page.locator('canvas.drawn')).toBeVisible();
+	await expect(page.locator('html')).toHaveAttribute('style', /--sky-edge: color\(/);
+	/** Brightness from 0 to 255. Browsers write the same colour in different ways. */
+	const beyond = () =>
+		page.evaluate(() => {
+			const context = document.createElement('canvas').getContext('2d')!;
+			context.fillStyle = getComputedStyle(document.body).backgroundColor;
+			context.fillRect(0, 0, 1, 1);
+			return context.getImageData(0, 0, 1, 1).data[1];
+		});
+
+	await expect.poll(beyond).toBeLessThan(150);
+	await page.mouse.wheel(0, 400);
+	await expect.poll(beyond).toBeGreaterThan(240);
+	await page.mouse.wheel(0, -400);
+	await expect.poll(beyond).toBeLessThan(150);
+});
+
 test('travels through the day with the keyboard', async ({ page }) => {
 	await chooseMunich(page);
 	const slider = page.getByRole('slider', { name: 'Uhrzeit wählen' });
