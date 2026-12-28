@@ -1,6 +1,6 @@
 # Architecture
 
-> **Status: in progress.** The base of the app exists: place search, favourites, current weather, forecast and alerts. The rain radar and the retro theme are not built yet. This document is completed when version 1 is finished.
+> **Status: in progress.** The base of the app exists: place search, favourites, current weather, forecast, alerts and the rain radar. The retro theme is not built yet. This document is completed when version 1 is finished.
 
 ## Overview
 
@@ -14,7 +14,8 @@ flowchart LR
     SW[Service worker<br>copy of the app] --> UI
   end
   A <--> OM[Open-Meteo<br>forecast, place search]
-  A <--> BS[Bright Sky<br>alerts, radar later]
+  A <--> BS[Bright Sky<br>alerts, radar]
+  UI --> OF[OpenFreeMap<br>base map of the radar]
 ```
 
 - **User interface:** only knows the app's own data model, never an API response. All visible text is German.
@@ -32,6 +33,7 @@ flowchart LR
 | `src/lib/weather/`          | Weather adapter, data model and calculations without browser objects            |
 | `src/lib/weather/fixtures/` | Recorded API responses for the tests                                            |
 | `src/lib/sky/`              | Rendered sky: WebGL renderer, its shaders and the mapping from weather to scene |
+| `src/lib/radar/`            | Map of the radar: MapLibre, map style, precipitation layer and colour scale     |
 | `src/lib/state/`            | Reactive state: places, weather, theme and access to local storage              |
 | `src/service-worker/`       | Offline copy of the app. Has its own TypeScript settings, because it is no page |
 | `src/lib/format/`           | German number formats, times and descriptions                                   |
@@ -57,6 +59,22 @@ flowchart LR
 - It stops when the sky is out of view, the tab is hidden or the user pauses it. With reduced motion enabled in the system, it starts paused.
 - Without WebGL 2, a gradient replaces the sky and everything else keeps working.
 - The sun position is calculated in the app, because sunrise and sunset times have no meaning during polar day and polar night.
+
+## Rain radar
+
+```mermaid
+flowchart LR
+  B[Bright Sky<br>polar stereographic] --> A[fetchRadar<br>Web Mercator]
+  A --> L[Precipitation layer<br>WebGL]
+  A --> T[Precipitation at the place<br>text and timeline]
+  O[OpenFreeMap] --> M[MapLibre] --> L
+```
+
+- The radar is offered for places in Germany. For the location of the device, whose country is unknown, the answer to the alerts decides.
+- MapLibre, the map and the radar images load when the radar is opened. MapLibre is by far the largest part of the app, about 400 kB compressed.
+- The graphics card colours the images, smooths the 1 km squares and blends between two images. The map stays sharp at every zoom level, and playing costs next to nothing.
+- The precipitation at the place forms the horizon of the map, as the temperature curve does for the sky. Map, timeline and legend share one colour scale, `src/lib/radar/scale.ts`.
+- `src/lib/radar/map.ts` is the entry point to everything that needs MapLibre. Always import it dynamically.
 
 ## Fast start
 
@@ -92,13 +110,15 @@ Safari shows the page behind its transparent status bar. At the top of the page 
 - The body has this colour only at the top of the page. After 100 pixels, which is more than the height of a status bar, a scroll-driven animation switches to the usual background, because the same colour also shows below the end of the page. Browsers without such animations always use the usual background.
 - A short gradient in the same colour covers the upper edge of the sky, so that clouds do not end in a visible line.
 - `.page` paints the background of the page itself on top of the body.
+- The radar covers the whole page. While it is open, the body has the usual background, which is also that of the radar.
 
 ## Adapter rules
 
 1. It uses `fetch` only and no browser objects such as `window` or `localStorage`, so that it can later run on a server unchanged.
 2. Units, time zones and weather codes are converted here, not in the user interface.
 3. If Bright Sky fails, the forecast stays usable. The user interface then says that alerts are currently unavailable. A failure must never look like "no alerts".
-4. Tests run against recorded responses, not against the live APIs.
+4. The same goes for the radar: missing or old images must never look like dry weather.
+5. Tests run against recorded responses, not against the live APIs.
 
 ## Offline use
 
@@ -113,8 +133,10 @@ Safari shows the page behind its transparent status bar. At the top of the page 
 - The forecast is saved in the app's own data model, not as an API response in the service worker. This way its age is known, and the service worker does not need to know the weather services.
 - Forecasts are saved under the id of their place, without coordinates. The forecast for "Mein Standort" is deleted as soon as another place or a new position is chosen.
 - When the `Forecast` type changes, raise the number in the key in `src/lib/state/forecasts.ts`. Otherwise the app would misread old data.
-- The service worker stores only the start page and the files with a hash in their name. All other pages always come from the network, because the host can put a bot check in front of them.
-- Requests to the weather services end after 10 seconds. A weak connection then counts as none.
+- The service worker stores only the start page and the files that it names. The map of the radar is not among them: it is larger than the rest of the app and useless without a network.
+- The radar needs a network and says so. It tries again as soon as the network is back.
+- All other pages always come from the network, because the host can put a bot check in front of them.
+- Requests to the weather services end after 10 seconds, those for the much larger radar images after 30. A weak connection then counts as none.
 
 ### How a new version arrives
 
@@ -152,6 +174,13 @@ Reconsider this as soon as an API requires a secret key or a proxy, push alerts 
 - With `worker: false`, the [Cloudflare adapter](https://svelte.dev/docs/kit/adapter-cloudflare) builds static files only. Without that option, server functions become possible in the same project.
 - Settings and steps are described in [Deployment](deployment.md).
 
+### MapLibre for the radar
+
+- Moving a map with mouse, touch and keyboard is hard to get right. MapLibre does it, needs no key and is open source.
+- It draws vector tiles, so the map has our own colours in light and dark mode.
+- A layer of our own shows the radar, because the grid is not made of finished images.
+- The base map comes from [OpenFreeMap](apis/openfreemap.md).
+
 ### Other tools
 
 | Purpose       | Tool                                               |
@@ -181,11 +210,12 @@ The new app replaces the old joke page. Its last version, including the retro th
 - The location is requested only after a click and is rounded before any request.
 - Without a stored place, the app does not connect to any weather service on its own.
 - The IP address and rounded coordinates are sent to Open-Meteo and Bright Sky. The footer says so.
+- Opening the radar also sends the IP address to OpenFreeMap. The requested tiles reveal the visible map section. The radar says so.
 - Bright Sky is only asked for places in Germany or when the country is unknown.
 - Fonts are served by the app itself.
 - Saved forecasts stay on the device and contain no coordinates.
 - No tracking, no accounts. The only cookie comes from Cloudflare's [bot check](deployment.md#bot-check) in front of the legal pages.
 
-The page `/datenschutz` tells users the same in German. It describes what the code does, so change it in the same pull request whenever the app stores or sends something new, uses another service or moves to another host. What it says about the services comes from their own policies, read on 2026-12-27: [Cloudflare](https://www.cloudflare.com/privacypolicy/), [Open-Meteo](https://open-meteo.com/en/terms), [Bright Sky](https://brightsky.dev/privacy/).
+The page `/datenschutz` tells users the same in German. It describes what the code does, so change it in the same pull request whenever the app stores or sends something new, uses another service or moves to another host. What it says about the services comes from their own policies, read on 2026-12-27: [Cloudflare](https://www.cloudflare.com/privacypolicy/), [Open-Meteo](https://open-meteo.com/en/terms), [Bright Sky](https://brightsky.dev/privacy/), [OpenFreeMap](https://openfreemap.org/privacy/).
 
 The operator's name, address and contact are [build variables](deployment.md#operator-details) and never part of the repository. If one is missing, the page says so instead of looking complete.

@@ -6,8 +6,13 @@ export type Fetch = typeof globalThis.fetch;
 const TIMEOUT = 10_000;
 
 /** Fetches a URL and turns network failures into a WeatherError. Aborts by the caller are passed through. */
-export async function request(url: URL, fetch: Fetch, signal?: AbortSignal): Promise<Response> {
-	const timeout = AbortSignal.timeout(TIMEOUT);
+export async function request(
+	url: URL,
+	fetch: Fetch,
+	signal?: AbortSignal,
+	limit = TIMEOUT
+): Promise<Response> {
+	const timeout = AbortSignal.timeout(limit);
 	try {
 		return await fetch(url, { signal: signal ? AbortSignal.any([signal, timeout]) : timeout });
 	} catch (cause) {

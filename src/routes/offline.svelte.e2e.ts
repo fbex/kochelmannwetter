@@ -134,6 +134,9 @@ test('stores only the start page and files with a hash in their name', async ({ 
 		return requests.map(({ url }) => new URL(url).pathname);
 	});
 	expect(paths.filter((path) => !path.startsWith('/_app/immutable/'))).toEqual(['/']);
+	expect(paths.length).toBeGreaterThan(10);
+	// The map of the radar only loads when it is opened.
+	expect(paths.filter((path) => path.includes('maplibre'))).toEqual([]);
 });
 
 test('can be installed', async ({ page, request }) => {

@@ -13,8 +13,9 @@
 		<p>
 			Kochelmannwetter hat keine Konten, keine Werbung, kein Tracking und keine Cookies, mit einer
 			Ausnahme: der Bot-Prüfung vor Impressum und Datenschutz. Damit du Wetter siehst, spricht dein
-			Browser direkt mit dem Hoster und zwei Wetterdiensten. Sie erfahren dabei deine IP-Adresse,
-			die Wetterdienste auch den ungefähren Ort.
+			Browser direkt mit dem Hoster und zwei Wetterdiensten, im Regenradar auch mit einem
+			Kartendienst. Sie erfahren dabei deine IP-Adresse, die Wetterdienste auch den ungefähren Ort
+			und der Kartendienst den Ausschnitt, den du ansiehst.
 		</p>
 	</div>
 </section>
@@ -69,13 +70,14 @@
 </section>
 
 <section>
-	<h2>Amtliche Warnungen</h2>
+	<h2>Warnungen und Radarbilder</h2>
 	<div>
 		<p>
-			Die Warnungen liefert Bright Sky, ein Dienst von Jakob de Maeyer, der bei Hetzner in
-			Deutschland läuft. Der Dienst bekommt deine IP-Adresse und dieselben gerundeten Koordinaten,
-			aber nur bei Orten in Deutschland oder wenn das Land nicht bekannt ist, etwa bei deinem
-			eigenen Standort.
+			Die amtlichen Warnungen und die Bilder des Regenradars liefert Bright Sky, ein Dienst von
+			Jakob de Maeyer, der bei Hetzner in Deutschland läuft. Der Dienst bekommt deine IP-Adresse und
+			dieselben gerundeten Koordinaten, aber nur bei Orten in Deutschland oder wenn das Land nicht
+			bekannt ist, etwa bei deinem eigenen Standort. Die Radarbilder ruft die App erst ab, wenn du
+			das Regenradar öffnest, und solange es offen ist alle paar Minuten neu.
 		</p>
 		<p>
 			Bright Sky protokolliert nach eigenen Angaben Zeitpunkt und Anfrage samt Koordinaten, aber
@@ -83,6 +85,26 @@
 			den USA. Mehr in der <a href="https://brightsky.dev/privacy/">
 				Datenschutzerklärung von Bright Sky
 			</a>.
+		</p>
+	</div>
+</section>
+
+<section>
+	<h2>Karte im Regenradar</h2>
+	<div>
+		<p>
+			Die Landkarte kommt von OpenFreeMap, einem Dienst der Hyperknot Software Kft. in Ungarn. Erst
+			wenn du das Regenradar öffnest, lädt dein Browser dort die Kartenteile, die du ansiehst.
+			OpenFreeMap bekommt dabei deine IP-Adresse, die Adresse dieser App und technische Angaben
+			deines Browsers. Aus den Kartenteilen ergibt sich der angezeigte Ausschnitt, der beim Öffnen
+			deinen gewählten Ort zeigt.
+		</p>
+		<p>
+			OpenFreeMap liefert die Karte über Cloudflare aus, die eigenen Server stehen bei Hetzner in
+			Deutschland und Finnland. Die Zugriffsprotokolle enthalten nach eigenen Angaben keine
+			IP-Adressen, Fehlerprotokolle können sie enthalten. Beide werden nach 7 Tagen gelöscht,
+			Protokolle zu Sicherheitsvorfällen nach höchstens 30 Tagen. Mehr in der
+			<a href="https://openfreemap.org/privacy/">Datenschutzerklärung von OpenFreeMap</a>.
 		</p>
 	</div>
 </section>
@@ -123,11 +145,11 @@
 	<h2>Rechtsgrundlagen</h2>
 	<div>
 		<p>
-			Die Seite auszuliefern und das Wetter abzurufen beruht auf meinem berechtigten Interesse, eine
-			funktionierende und sichere Wetter-App anzubieten (Art. 6 Abs. 1 Buchst. f DSGVO). Deinen
-			Standort verwende ich mit deiner Einwilligung (Art. 6 Abs. 1 Buchst. a DSGVO). Der lokale
-			Speicher und das Cookie der Bot-Prüfung sind für die gewünschten Funktionen und Seiten nötig
-			(§ 25 Abs. 2 Nr. 2 TDDDG).
+			Die Seite auszuliefern und Wetter und Karte abzurufen beruht auf meinem berechtigten
+			Interesse, eine funktionierende und sichere Wetter-App anzubieten (Art. 6 Abs. 1 Buchst. f
+			DSGVO). Deinen Standort verwende ich mit deiner Einwilligung (Art. 6 Abs. 1 Buchst. a DSGVO).
+			Der lokale Speicher und das Cookie der Bot-Prüfung sind für die gewünschten Funktionen und
+			Seiten nötig (§ 25 Abs. 2 Nr. 2 TDDDG).
 		</p>
 	</div>
 </section>

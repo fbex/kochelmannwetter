@@ -5,7 +5,7 @@ A weather app that runs entirely in the browser, built with SvelteKit and TypeSc
 Read before you change the matching part:
 
 - [docs/architecture.md](docs/architecture.md): structure, adapter rules, decisions and their reasons
-- [docs/apis/](docs/apis/): behaviour and pitfalls of Open-Meteo and Bright Sky
+- [docs/apis/](docs/apis/): behaviour and pitfalls of Open-Meteo, Bright Sky and OpenFreeMap
 - [docs/deployment.md](docs/deployment.md): hosting on Cloudflare
 
 ## Commands
