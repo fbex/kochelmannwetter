@@ -2,6 +2,8 @@
 	import { onMount, tick } from 'svelte';
 	import { SITE_ORIGIN } from '$app/env/public';
 	import { MediaQuery } from 'svelte/reactivity';
+	import { goto } from '$app/navigation';
+	import { resolve } from '$app/paths';
 	import AlertDialog from '#lib/components/AlertDialog.svelte';
 	import DayList from '#lib/components/DayList.svelte';
 	import Facts from '#lib/components/Facts.svelte';
@@ -11,6 +13,7 @@
 	import PlaceTabs from '#lib/components/PlaceTabs.svelte';
 	import RadarDialog from '#lib/components/RadarDialog.svelte';
 	import SearchDialog from '#lib/components/SearchDialog.svelte';
+	import ShareButton from '#lib/components/ShareButton.svelte';
 	import Sky from '#lib/components/Sky.svelte';
 	import SourceLink from '#lib/components/SourceLink.svelte';
 	import {
@@ -27,10 +30,12 @@
 		formatTime,
 		localDate
 	} from '#lib/format/format.ts';
+	import { placeHash, placeIdFromHash } from '#lib/format/place-link.ts';
 	import { IDLE_SCENE, sceneFrom } from '#lib/sky/scene.ts';
 	import { HERE_ID, Places } from '#lib/state/places.svelte.ts';
 	import { Theme } from '#lib/state/theme.svelte.ts';
 	import { Weather } from '#lib/state/weather.svelte.ts';
+	import { fetchPlace, WeatherError, type WeatherErrorReason } from '#lib/weather/index.ts';
 	import { sunPosition } from '#lib/weather/sun.ts';
 	import { nextChange, sampleAt } from '#lib/weather/timeline.ts';
 	import type { Place } from '#lib/weather/types.ts';
@@ -54,7 +59,14 @@
 	let searchButton = $state<HTMLButtonElement>();
 	let heading = $state<HTMLHeadingElement>();
 
-	const place = $derived(places.selected);
+	/** An address that does not lead to a place yet. Null as soon as a place is shown. */
+	let link = $state<'loading' | 'unknown' | WeatherErrorReason | null>(null);
+	let linkController: AbortController | null = null;
+
+	/** Never the user's own place while a link is open: it would look like the linked one. */
+	const place = $derived(link ? null : places.selected);
+	const hash = $derived(place && placeHash(place));
+	const loading = $derived(weather.loading || link === 'loading');
 	const forecast = $derived(weather.forecast);
 	const alerts = $derived(
 		(weather.alerts?.status === 'ok' ? weather.alerts.alerts : []).filter(
@@ -107,12 +119,14 @@
 		theme.restore();
 		places.restore();
 		ready = true;
-		if (place) void weather.load(place);
+		if (location.hash) void openLink();
+		else if (place) void weather.load(place);
 
 		const update = () => {
 			if (document.hidden) return;
 			now = Date.now();
 			if (place) weather.refresh(place);
+			else if (link === 'network') void openLink();
 		};
 		const timer = setInterval(update, MINUTE);
 		document.addEventListener('visibilitychange', update);
@@ -121,12 +135,59 @@
 			clearInterval(timer);
 			document.removeEventListener('visibilitychange', update);
 			window.removeEventListener('online', update);
+			linkController?.abort();
 			weather.cancel();
 		};
 	});
 
+	/** The address follows the place, so that a bookmark or a reload leads back to it. */
+	$effect(() => {
+		if (!ready || link || location.hash === (hash ?? '')) return;
+		void goto(resolve(hash ? `/${hash}` : '/'), { replace: true, shallow: true });
+	});
+
+	/** Shows the place of the current address. */
+	async function openLink() {
+		linkController?.abort();
+		const id = placeIdFromHash(location.hash);
+		const controller = new AbortController();
+		linkController = controller;
+		weather.cancel();
+		openDialog = null;
+		if (!location.hash) {
+			// Back to an entry in the history from before a place had an address.
+			link = null;
+			places.leave();
+			if (place) await weather.load(place);
+			return;
+		}
+		if (!id) {
+			link = 'unknown';
+			return;
+		}
+		link = 'loading';
+		try {
+			const linked = places.find(id) ?? (await fetchPlace(id, { signal: controller.signal }));
+			if (controller.signal.aborted) return;
+			if (!linked) {
+				link = 'unknown';
+				return;
+			}
+			places.visit(linked);
+			link = null;
+			hours = 0;
+			now = Date.now();
+			await weather.load(linked);
+		} catch (error) {
+			if (controller.signal.aborted) return;
+			link = error instanceof WeatherError ? error.reason : 'service';
+		}
+	}
+
 	function select(next: Place) {
 		void closeDialog();
+		linkController?.abort();
+		link = null;
 		hours = 0;
 		now = Date.now();
 		places.select(next);
@@ -140,13 +201,15 @@
 		if (document.activeElement === document.body) searchButton?.focus();
 	}
 
-	async function retry(failed: Place) {
-		await weather.load(failed);
+	async function retry(load: () => Promise<void>) {
+		await load();
 		await tick();
 		// The button disappears while loading, so the focus moves to the result.
 		if (document.activeElement === document.body) heading?.focus();
 	}
 </script>
+
+<svelte:window onhashchange={openLink} />
 
 <svelte:head>
 	<title>{place ? `${place.name} · Kochelmannwetter` : 'Kochelmannwetter'}</title>
@@ -177,7 +240,7 @@
 </svelte:head>
 
 <main>
-	<div class={['hero', { full: ready && !forecast && !weather.loading }]}>
+	<div class={['hero', { full: ready && !moment && !loading }]}>
 		<Sky
 			scene={moment?.scene ?? IDLE_SCENE}
 			dark={theme.dark}
@@ -224,7 +287,7 @@
 			<p class="visually-hidden" role="status">
 				{#if place && forecast && !weather.saved}
 					Wetter in {place.name} ist geladen
-				{:else if place && weather.loading}
+				{:else if loading}
 					Wetter wird geladen …
 				{/if}
 			</p>
@@ -241,7 +304,7 @@
 						Gefühlt {formatDegrees(moment.sample.feelsLike)}, Wind
 						{formatNumber(moment.sample.windSpeed)} km/h
 					</p>
-					{#if hasRadar || alerts.length > 0}
+					{#if hasRadar || hash || alerts.length > 0}
 						<div class={['actions', { shared: hasRadar && alerts.length > 0 }]}>
 							{#if hasRadar}
 								<button
@@ -251,6 +314,9 @@
 								>
 									<Icon name="radar" /> <span><span class="long">Regen</span>radar</span>
 								</button>
+							{/if}
+							{#if hash}
+								{#key hash}<ShareButton name={place.name} {hash} />{/key}
 							{/if}
 							{#if alerts.length > 0}
 								<button class="alert" onclick={() => (openDialog = 'alerts')}>
@@ -279,8 +345,28 @@
 				{:else if weather.error && place}
 					<h1 class="outlook" tabindex="-1" bind:this={heading}>Kein Wetter für {place.name}</h1>
 					<p class="details" role="alert">{ERROR_MESSAGES[weather.error]}</p>
-					<button class="action" onclick={() => retry(place)}>Noch einmal versuchen</button>
-				{:else if ready && !place}
+					<button class="action" onclick={() => retry(() => weather.load(place))}>
+						Noch einmal versuchen
+					</button>
+				{:else if link && link !== 'loading'}
+					<h1 class="outlook" tabindex="-1" bind:this={heading}>
+						{link === 'unknown'
+							? 'Dieser Link führt zu keinem Ort'
+							: 'Der Ort lässt sich nicht laden'}
+					</h1>
+					<p class="details" role="alert">
+						{link === 'unknown'
+							? 'Vielleicht wurde er beim Kopieren abgeschnitten. Suche den Ort stattdessen.'
+							: ERROR_MESSAGES[link]}
+					</p>
+					{#if link === 'unknown'}
+						<button class="action" onclick={() => (openDialog = 'search')}>
+							<Icon name="search" /> Ort suchen
+						</button>
+					{:else}
+						<button class="action" onclick={() => retry(openLink)}>Noch einmal versuchen</button>
+					{/if}
+				{:else if ready && !place && !link}
 					<h1 class="outlook">Welches Wetter interessiert dich?</h1>
 					<p class="details">Suche einen Ort oder verwende deinen Standort.</p>
 					<button class="action" onclick={() => (openDialog = 'search')}>
@@ -438,6 +524,7 @@
 	}
 
 	.actions {
+		position: relative;
 		display: flex;
 		flex-wrap: wrap;
 		gap: 10px;
@@ -445,7 +532,8 @@
 	}
 
 	.alert,
-	.action {
+	.action,
+	.actions > :global(.share) {
 		display: inline-flex;
 		align-items: center;
 		gap: 10px;
@@ -517,6 +605,14 @@
 		/* Side by side, so that the curve and its hours stay on the screen. */
 		.now:has(.alert) .temperature {
 			font-size: clamp(132px, 23vh, 340px);
+		}
+
+		/* Next to the line above, because the row has no room left. */
+		.actions > :global(.share) {
+			position: absolute;
+			right: 0;
+			bottom: calc(100% + 8px);
+			padding-inline: 11px;
 		}
 
 		.shared {

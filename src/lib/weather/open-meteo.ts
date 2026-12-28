@@ -7,6 +7,7 @@ import { WeatherError, type Forecast, type Place } from './types.ts';
 export const FORECAST_ORIGIN = 'https://api.open-meteo.com';
 const FORECAST_URL = `${FORECAST_ORIGIN}/v1/forecast`;
 const SEARCH_URL = 'https://geocoding-api.open-meteo.com/v1/search';
+const PLACE_URL = 'https://geocoding-api.open-meteo.com/v1/get';
 
 const CURRENT = [
 	'temperature_2m',
@@ -74,20 +75,21 @@ interface ForecastResponse {
 	};
 }
 
-interface SearchResponse {
-	results?: {
-		id: number;
-		name: string;
-		latitude: number;
-		longitude: number;
-		country?: string;
-		country_code?: string;
-		admin1?: string;
-	}[];
+interface PlaceResponse {
+	id: number;
+	name: string;
+	latitude: number;
+	longitude: number;
+	country?: string;
+	country_code?: string;
+	admin1?: string;
 }
 
 async function requestJson<T>(url: URL, fetch: Fetch, signal?: AbortSignal): Promise<T> {
-	const response = await request(url, fetch, signal);
+	return readJson<T>(await request(url, fetch, signal));
+}
+
+async function readJson<T>(response: Response): Promise<T> {
 	if (response.status === 429) {
 		throw new WeatherError('rate-limited', 'Open-Meteo request limit exceeded');
 	}
@@ -186,14 +188,29 @@ export async function searchPlaces(
 async function requestPlaces(query: string, fetch: Fetch, signal?: AbortSignal): Promise<Place[]> {
 	const url = new URL(SEARCH_URL);
 	url.search = new URLSearchParams({ name: query, count: '6', language: 'de' }).toString();
-	const { results = [] } = await requestJson<SearchResponse>(url, fetch, signal);
-	return results.map((result) => ({
-		id: String(result.id),
-		name: result.name,
-		region: result.admin1,
-		country: result.country,
-		countryCode: result.country_code,
-		latitude: result.latitude,
-		longitude: result.longitude
-	}));
+	const { results = [] } = await requestJson<{ results?: PlaceResponse[] }>(url, fetch, signal);
+	return results.map(toPlace);
 }
+
+/** Finds the place with this id, which comes from an earlier search. Null if there is none. */
+export async function fetchPlace(
+	id: string,
+	{ fetch = globalThis.fetch, signal }: { fetch?: Fetch; signal?: AbortSignal } = {}
+): Promise<Place | null> {
+	const url = new URL(PLACE_URL);
+	url.search = new URLSearchParams({ id, language: 'de' }).toString();
+	const response = await request(url, fetch, signal);
+	// Open-Meteo answers unknown and impossible ids with 400 instead of 404.
+	if (response.status === 400) return null;
+	return toPlace(await readJson<PlaceResponse>(response));
+}
+
+const toPlace = (response: PlaceResponse): Place => ({
+	id: String(response.id),
+	name: response.name,
+	region: response.admin1,
+	country: response.country,
+	countryCode: response.country_code,
+	latitude: response.latitude,
+	longitude: response.longitude
+});

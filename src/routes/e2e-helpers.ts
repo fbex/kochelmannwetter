@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 import airQuality from '../lib/weather/fixtures/air-quality-munich.json' with { type: 'json' };
 import alerts from '../lib/weather/fixtures/alerts-munich.json' with { type: 'json' };
 import forecast from '../lib/weather/fixtures/forecast-munich.json' with { type: 'json' };
@@ -18,6 +18,8 @@ export async function mockServices(page: Page) {
 }
 
 export async function chooseMunich(page: Page) {
+	// The prerendered page only has this heading. Its buttons do nothing until the app has started.
+	await expect(page.getByRole('heading', { name: 'Kochelmannwetter' })).toHaveCount(0);
 	await page.getByRole('button', { name: 'Ort suchen' }).first().click();
 	await page.getByLabel('Ort oder Postleitzahl').fill('München');
 	await page
