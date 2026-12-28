@@ -1,139 +1,224 @@
-#version 300 es
-// Second pass, drawn at full resolution: rain on glass, snow and colour grading.
-precision highp float;
+// Last pass, drawn at the full resolution of the display: sun, moon and stars, the clouds in
+// front of them, rain on glass, snow and colour grading.
+flat in vec3 vSunOnGround;
 out vec4 fragColor;
-uniform vec2 uResolution;
-uniform float uTime, uRain, uSnow, uWind, uFlash, uDark;
-uniform sampler2D uSky;
-float hash(vec2 p) {
-	p = fract(p * vec2(123.34, 456.21));
-	p += dot(p, p + 45.32);
-	return fract(p.x * p.y);
-}
-// Small drops that sit on the glass, grow and dry up.
-// Returns the offset from the centre (xy) and the coverage (z).
-vec3 restingDrop(vec2 u, float k, float amt, float sd) {
-	vec2 g = u * k, i = floor(g), f = fract(g) - .5;
-	float r = hash(i + sd), q = hash(i + sd + 4.7);
-	if (r > amt)
-		return vec3(0.);
-	float life = fract(uTime * .035 * (.4 + q) + q * 7.);
-	float rad = (.1 + .26 * q) * smoothstep(0., .12, life) * smoothstep(1., .75, life);
-	vec2 c = (vec2(hash(i + 1.3 + sd), hash(i + 2.9 + sd)) - .5) * (1. - 2. * rad);
-	vec2 d = (f - c) * vec2(1.08, 1. - .12 * q);
-	float l = length(d);
-	return vec3(d / max(rad, .001), smoothstep(rad, rad * .72, l));
-}
-// Drops that run down the glass and leave a clear trail.
-vec3 runningDrop(vec2 u, float k, float sd, float amt, out float trail) {
-	float cx = floor(u.x * k);
-	float r = hash(vec2(cx, sd));
-	trail = 0.;
-	vec3 best = vec3(0.);
-	if (r > amt)
-		return best;
-	float sp = .05 + .09 * hash(vec2(cx, sd + 1.));
-	float t = uTime * sp + r * 13.;
-	float tt = t + .045 * sin(t * 17.) + .03 * sin(t * 31.);
-	float y = 1.25 - fract(tt) * 1.6;
-	float cyc = floor(tt);
-	float x = (cx + .5 + .42 * (hash(vec2(cx, cyc + sd)) - .5)) / k;
-	x += .0045 * sin(u.y * 38. + r * 40.) + .003 * sin(u.y * 91.);
-	vec2 d = vec2(u.x - x, u.y - y);
-	float rad = .0085 + .008 * hash(vec2(cx, cyc));
-	vec2 e = d * vec2(1., d.y > 0. ? .62 : 1.);
-	float l = length(e);
-	best = vec3(e / rad, smoothstep(rad, rad * .75, l));
-	float above = smoothstep(0., .02, d.y) * smoothstep(.5, .0, d.y);
-	float w = rad * .62 * (1. - d.y * 1.1);
-	trail = above * smoothstep(w, w * .4, abs(d.x));
-	float by = u.y * 46., bi = floor(by);
-	float br = rad * .42 * hash(vec2(bi, cx)) * above;
-	vec2 bd = vec2(d.x, (fract(by) - .5) / 46.);
-	float bl = length(bd);
-	if (br > .0008) {
-		float bm = smoothstep(br, br * .6, bl);
-		if (bm > best.z)
-			best = vec3(bd / br, bm);
+uniform sampler2D uAtmosphere, uClouds;
+uniform float uTime, uSunHeight, uSunSide, uMoon, uRain, uSnow, uWind, uFlash, uDark, uWide;
+
+vec3 stars(vec3 ray, float pixel) {
+	vec2 at = ray.xy / ray.z;
+	vec3 sum = vec3(0.);
+	for (float k = 0.; k < 3.; k++) {
+		vec2 grid = at * (26. + k * 34.) + k * 17.3, cell = floor(grid);
+		float random = hash(cell + k * 31.);
+		vec2 offset = (vec2(hash(cell + 3.1), hash(cell + 8.7)) - .5) * .8;
+		float d = length(fract(grid) - .5 - offset) / (26. + k * 34.);
+		// Few bright stars, many faint ones. None is smaller than a pixel.
+		float magnitude = pow(random, 26. - k * 4.) * (2. - k * .5);
+		float radius = max(pixel * .75, .00085 * magnitude);
+		float core = exp(-d * d / (radius * radius) * .7) + .05 * magnitude * exp(-d / radius * .5);
+		float twinkle = .82 + .18 * sin(uTime * (1.4 + random) + random * 90.);
+		vec3 tint = mix(vec3(1., .8, .62), vec3(.7, .83, 1.), hash(cell + 5.5));
+		sum += core * magnitude * twinkle * step(.55, hash(cell + 11.7)) * mix(vec3(1.), tint, .6);
 	}
-	return best;
+	return sum;
+}
+/** Lit by the sun from the side, so that it shows the true phase. */
+vec4 moon(vec3 ray, vec3 direction, float pixel) {
+	const float RADIUS = .036;
+	// Measured on the screen, because the perspective would stretch the disc.
+	vec2 d = (ray.xy / ray.z - direction.xy / direction.z) / RADIUS;
+	float l = length(d);
+	float disc = smoothstep(1. + pixel / RADIUS, 1. - pixel / RADIUS, l);
+	vec3 normal = vec3(d, sqrt(max(0., 1. - l * l)));
+	float angle = uMoon * 2. * PI;
+	float lit = smoothstep(-.04, .22, dot(normal, vec3(sin(angle), .0, -cos(angle))));
+	// Dark plains and bright craters.
+	float plains = 0., amplitude = .55;
+	vec2 p = d * 1.7 + 14.7;
+	for (int i = 0; i < 5; i++) {
+		vec2 c = floor(p), f = fract(p);
+		f = f * f * (3. - 2. * f);
+		plains += amplitude * mix(mix(hash(c), hash(c + vec2(1., 0.)), f.x),
+															mix(hash(c + vec2(0., 1.)), hash(c + 1.), f.x), f.y);
+		amplitude *= .5;
+		p = p * 2.07 + 3.3;
+	}
+	float ground = mix(1., .42, smoothstep(.36, .72, plains));
+	return vec4(vec3(1., .97, .9) * ground * (lit * 1.25 + .012), disc);
+}
+/**
+ * Everything behind the glass. A higher level is blurrier. The sun itself comes separately,
+ * because it stays bright where the sky is darkened.
+ */
+vec3 skyAt(vec2 q, float level, out vec3 disc) {
+	vec3 ray = viewRay(q);
+	vec3 sun = sunDirection(uSunHeight, uSunSide);
+	vec3 color = textureLod(uAtmosphere, q, 0.).rgb;
+	vec4 clouds = level > 0. ? textureLod(uClouds, q, level) : smoothed(uClouds, q);
+	float pixel = 1. / min(uResolution.y, uResolution.x * 1.5);
+	float open = clouds.a * clouds.a;
+
+	float night = smoothstep(-.03, -.17, sun.y);
+	if (night > 0.) {
+		vec3 moonDirection = normalize(vec3(narrow(.34, .5), .66, 1.));
+		vec4 lit = moon(ray, moonDirection, pixel);
+		float full = .5 - .5 * cos(uMoon * 2. * PI), near = max(dot(ray, moonDirection), 0.);
+		if (level == 0.)
+			color += night * open * (1. - lit.a) * stars(ray, pixel) * smoothstep(.0, .3, ray.y);
+		color = mix(color, color * .3 + lit.rgb, lit.a * night);
+		// Thin clouds around the moon shine as well.
+		vec3 halo = vec3(.5, .62, .9) * (pow(near, 900.) * .22 + pow(near, 90.) * .05) * full * night;
+		color += halo;
+		clouds.rgb += halo * (1. - clouds.a) * clouds.a * 4.;
+	}
+	float near = max(dot(ray, sun), 0.);
+	float angle = acos(min(near, 1.));
+	// The glare is brightest at the edge of the disc, so that the edge dissolves in light.
+	float away = length(ray.xy / ray.z - sun.xy / sun.z) / .017;
+	float glare = 14. * smoothstep(1.25, .75, away) + 7. * exp(-max(away - .8, 0.) * 1.6) + .35 * exp(-away * .42);
+	// Behind thick clouds, the sun is only a bright spot.
+	disc = vSunOnGround * glare * open;
+	color += vSunOnGround * (exp(-angle * 40.) * 2. + exp(-angle * 9.) * .42) * open;
+	// The glow also lies in front of the clouds.
+	clouds.rgb += vSunOnGround * (exp(-angle * 22.) * .7 + exp(-angle * 7.) * .14) * (1. - clouds.a) * smoothstep(0., .5, clouds.a + .1);
+
+	color = color * clouds.a + clouds.rgb;
+	return color;
+}
+/** Drops on glass. Returns the slope of the water surface (xy) and its coverage (z). */
+vec3 restingDrops(vec2 u, float scale, float amount, float seed) {
+	vec2 grid = u * scale, cell = floor(grid);
+	float random = hash(cell + seed), size = hash(cell + seed + 4.7);
+	if (random > amount)
+		return vec3(0.);
+	float life = fract(uTime * .03 * (.4 + size) + size * 7.);
+	float radius = (.05 + .3 * size * size) * smoothstep(0., .1, life) * smoothstep(1., .8, life);
+	vec2 centre = (vec2(hash(cell + 1.3 + seed), hash(cell + 2.9 + seed)) - .5) * (1. - 2.2 * radius);
+	vec2 d = fract(grid) - .5 - centre;
+	// Surface tension never makes perfect circles.
+	float angle = atan(d.y, d.x);
+	d *= 1. + .13 * sin(angle * 2. + random * 60.) + .06 * sin(angle * 3. + size * 40.);
+	d.y *= d.y > 0. ? 1. : .86;
+	float l = length(d) / max(radius, .001);
+	float edge = max(scale / min(uResolution.y, uResolution.x * 1.6) / max(radius, .001), .06);
+	return vec3(d / max(radius, .001), smoothstep(1. + edge, 1. - edge, l));
+}
+/** Drops that run down the glass and leave a clear trail. */
+vec3 runningDrops(vec2 u, float scale, float seed, float amount, inout float trail) {
+	float column = floor(u.x * scale), random = hash(vec2(column, seed));
+	if (random > amount)
+		return vec3(0.);
+	float t = uTime * (.04 + .08 * hash(vec2(column, seed + 1.))) + random * 13.;
+	t += .045 * sin(t * 17.) + .03 * sin(t * 31.);
+	float y = 1.25 - fract(t) * 1.6, cycle = floor(t);
+	float x = (column + .5 + .42 * (hash(vec2(column, cycle + seed)) - .5)) / scale;
+	x += .0045 * sin(u.y * 38. + random * 40.) + .002 * sin(u.y * 91.);
+	vec2 d = vec2(u.x - x, u.y - y);
+	float radius = .006 + .007 * hash(vec2(column, cycle));
+	vec2 shape = d * vec2(1., d.y > 0. ? .55 : 1.);
+	vec3 drop = vec3(shape / radius, smoothstep(radius * 1.05, radius * .93, length(shape)));
+	float above = smoothstep(0., .02, d.y) * smoothstep(.5, .0, d.y), width = radius * .62 * (1. - d.y * 1.1);
+	trail = max(trail, above * smoothstep(width, width * .4, abs(d.x)));
+	// Beads that the drop leaves behind.
+	float row = floor(u.y * 46.), bead = radius * .45 * hash(vec2(row, column)) * above;
+	vec2 b = vec2(d.x, (fract(u.y * 46.) - .5) / 46.);
+	if (bead > .0006 && drop.z == 0.)
+		drop = vec3(b / bead, smoothstep(bead * 1.1, bead * .85, length(b)));
+	return drop;
 }
 void main() {
 	vec2 q = gl_FragCoord.xy / uResolution;
-	float s = min(uResolution.y, uResolution.x * 1.6);
-	vec2 u = gl_FragCoord.xy / s;
-	vec2 refraction = vec2(0.);
-	float dropMask = 0., tr = 0., a;
+	float size = min(uResolution.y, uResolution.x * 1.6);
+	vec2 u = gl_FragCoord.xy / size;
+
+	vec3 drop = vec3(0.);
+	float trail = 0.;
 	if (uRain > .02) {
-		vec3 b = restingDrop(u, 30., .16 + .5 * uRain, 0.);
-		vec3 c = restingDrop(u + .31, 15., .05 + .32 * uRain, 9.);
-		vec3 r = runningDrop(u, 7., 3., .25 + .75 * uRain, a);
-		tr = a;
-		vec3 r2 = runningDrop(u + vec2(.07, 0.), 11., 8., .75 * uRain, a);
-		tr = max(tr, a);
-		b = b.z > c.z ? b : c;
-		b = r2.z > b.z ? r2 : b;
-		b = r.z > b.z ? r : b;
-		dropMask = b.z * smoothstep(.02, .2, uRain);
-		refraction = b.xy * dropMask;
+		drop = restingDrops(u, 34., .12 + .4 * uRain, 0.);
+		vec3 fine = restingDrops(u + .31, 90., .25 + .4 * uRain, 9.);
+		vec3 large = restingDrops(u + .57, 11., .1 + .3 * uRain, 5.);
+		drop = fine.z > drop.z ? fine : drop;
+		drop = large.z > drop.z ? large : drop;
+		vec3 running = runningDrops(u, 7., 3., .2 + .7 * uRain, trail);
+		drop = running.z > .1 ? running : drop;
+		running = runningDrops(u + vec2(.07, 0.), 11., 8., .7 * uRain, trail);
+		drop = running.z > .1 ? running : drop;
+		drop.z *= smoothstep(.02, .1, uRain);
 	}
-	// Wet glass blurs the sky, trails wipe it clear.
-	float blur = mix(0., 3.2, smoothstep(0., .5, uRain)) * (1. - tr * .85);
-	vec3 c = textureLod(uSky, q, blur).rgb;
-	// Each drop shows a small, refracted copy of the sky.
-	if (dropMask > 0.) {
-		vec2 rq = clamp(q - refraction * vec2(.09 * uResolution.y / uResolution.x, .13), .005, .995);
-		rq.y = mix(rq.y, 1. - rq.y * .9, .35);
-		vec3 d = textureLod(uSky, rq, .6).rgb * 1.22 + .006;
-		float edge = smoothstep(.5, 1., length(refraction));
-		d *= 1. - .42 * edge * smoothstep(-.3, .8, refraction.y);
-		d += pow(max(0., 1. - length(refraction - vec2(-.34, .42)) * 2.6), 2.) * (.28 + c * .7);
-		c = mix(c, d, dropMask);
+	// Wet glass blurs the sky a little, trails wipe it clear.
+	vec3 disc, lensDisc;
+	vec3 color = skyAt(q, smoothstep(0., .6, uRain) * 2.6 * (1. - trail), disc);
+	if (drop.z > 0.) {
+		// A drop is a strong lens: it shows the sky upside down and small, bright at the bottom.
+		float l = min(length(drop.xy), 1.);
+		vec2 bend = drop.xy * (.35 + .65 * l * l);
+		vec2 from = q - bend * vec2(.2 * uResolution.y / uResolution.x, .3);
+		from.y = mix(from.y, .42, .35);
+		vec3 lens = skyAt(clamp(from, .01, .99), .8, lensDisc) * 1.12;
+		lens *= 1. - .62 * smoothstep(.55, 1., l) * smoothstep(-.7, .8, drop.y);
+		lens += lens * .5 * smoothstep(.75, .95, l) * smoothstep(-.2, -.9, drop.y);
+		float spark = smoothstep(.24, .1, length(drop.xy - vec2(-.3, .45)));
+		lens += spark * (.12 + luminance(lens) * .9);
+		color = mix(color, lens + lensDisc, drop.z);
+		disc *= 1. - drop.z;
 	}
-	c *= 2.;
-	// Falling rain in three depth layers.
+	// Falling rain in four layers, from near and blurry to far and fine.
 	if (uRain > .02) {
-		for (int i = 0; i < 3; i++) {
-			float k = float(i);
+		for (float k = 0.; k < 4.; k++) {
 			vec2 p = u;
-			p.x += p.y * (.06 + .05 * uWind);
-			p *= vec2(58. + k * 34., 2.1 + k * .9);
-			p.y += uTime * (5.2 + k * 1.6);
-			float cc = floor(p.x);
-			p.y += hash(vec2(cc, k)) * 9.;
-			float z = hash(vec2(cc, floor(p.y)));
-			float l = smoothstep(.42, .0, abs(fract(p.x) - .5)) * smoothstep(0., .1, fract(p.y)) *
-								smoothstep(.34, .1, fract(p.y));
-			c += step(1. - .34 * uRain, z) * l * (.05 + c * .24) * (1. - k * .22);
+			p.x += p.y * (.05 + .045 * uWind);
+			p *= vec2(70. + k * 60., 1.7 + k * .9);
+			p.y += uTime * (4.6 + k * 1.3);
+			float column = floor(p.x);
+			p.y += hash(vec2(column, k)) * 9.;
+			float random = hash(vec2(column, floor(p.y)) + k);
+			float width = max(.13, (70. + k * 60.) / size * 1.1);
+			float streak = smoothstep(width, 0., abs(fract(p.x) - .5)) * smoothstep(.0, .3, fract(p.y)) * smoothstep(.36, .3, fract(p.y));
+			color += step(1. - .4 * uRain, random) * streak * (.015 + color * .32) * (1. - k * .16);
 		}
 	}
-	// Snowflakes in seven depth layers.
+	// Snowflakes in eight layers. The nearest ones are out of focus.
 	if (uSnow > .02) {
-		for (int i = 0; i < 7; i++) {
-			float k = float(i), z = 5. + k * 3.6;
-			vec2 p = u * z;
-			p.y += uTime * (.95 - .02 * k) * (1. + .2 * sin(k));
-			p.x += sin(uTime * .35 + p.y * .55 + k) * .55 - uTime * .22 * uWind;
-			vec2 g = floor(p);
-			float r = hash(g + k * 13.);
-			vec2 f = fract(p) - .5 - (vec2(hash(g + k), hash(g + k + 5.)) - .5) * .6;
-			float rad = .05 + .075 * r;
-			float soft = i < 2 ? .9 : .55;
-			c += step(1. - .5 * uSnow, r) * smoothstep(rad, rad * (1. - soft), length(f)) *
-					 (i < 2 ? .34 : .8 - .07 * k) * (.35 + c * .8);
+		for (float k = 0.; k < 8.; k++) {
+			float scale = 2.6 + k * k * .6 + k * 1.6;
+			vec2 p = u * scale;
+			p.y += uTime * (.8 + .05 * k) * (1. + .2 * sin(k * 5.));
+			p.x += sin(uTime * .35 + p.y * .55 + k) * .5 - uTime * .22 * uWind;
+			vec2 cell = floor(p);
+			float random = hash(cell + k * 13.);
+			vec2 d = fract(p) - .5 - (vec2(hash(cell + k), hash(cell + k + 5.)) - .5) * .6;
+			float radius = .035 + .07 * hash(cell + k + 9.);
+			float soft = k < 2. ? .95 : k < 4. ? .6 : .35;
+			float flake = smoothstep(radius, radius * (1. - soft), length(d));
+			color += step(1. - .55 * uSnow, random) * flake * (k < 2. ? .22 : .75 - .05 * k) * (.2 + color * .75);
 		}
 	}
-	c += uFlash * .05 * vec3(.8, .9, 1.2);
-	// Darken bright areas behind the text so that white text stays readable.
-	float scrim = smoothstep(1., .34, length((q - vec2(.05, .76)) * vec2(min(uResolution.x / uResolution.y, 1.1), 1.)));
-	scrim = max(scrim, smoothstep(.62, 1., q.y) * .9);
-	float luminance = dot(c, vec3(.3, .6, .1));
-	c *= .92 / (1. + luminance * (scrim * 7. + .06));
-	c = max(mix(vec3(dot(c, vec3(.3, .6, .1))), c, 1.32), 0.);
-	// Dimmed in dark mode, then tone mapping, gamma and film grain.
-	c *= mix(1., .72, uDark);
-	c = (c * (2.51 * c + .03)) / (c * (2.43 * c + .59) + .14);
-	c = pow(clamp(c, 0., 1.), vec3(.4545));
-	c += (hash(gl_FragCoord.xy + fract(uTime) * 97.) - .5) * .022;
-	fragColor = vec4(c, 1.);
+	color += uFlash * .04 * vec3(.8, .9, 1.2);
+
+	// Darkens bright areas behind the text so that white text stays readable.
+	float scrim = smoothstep(1.05, .4, length((q - vec2(.0, .74)) * vec2(min(uResolution.x / uResolution.y, 1.25), 1.)));
+	scrim = max(scrim, smoothstep(.68, .95, q.y));
+	// The night is dark enough, and the moon should shine.
+	scrim *= 1. - .85 * smoothstep(-.1, -.2, uSunHeight);
+	// They take on the colour of the clear sky, otherwise white clouds would look dirty.
+	vec3 zenith = textureLod(uAtmosphere, vec2(.5, .98), 0.).rgb;
+	float dimmed = 1. / (1. + luminance(color) * scrim * 8.);
+	color *= dimmed * mix(vec3(1.), zenith / max(luminance(zenith), .0001), (1. - dimmed) * .42);
+	color += disc;
+	color *= mix(1., .8, uDark);
+
+	// Very bright light turns white, on film as in the eye.
+	float bright = luminance(color);
+	color = mix(color, vec3(bright), bright / (bright + 7.));
+
+	// Colours beyond sRGB where the display has them.
+	if (uWide > .5)
+		color = mat3(.8225, .0332, .0171, .1774, .9669, .0724, 0., 0., .9108) * color;
+	color = max(mix(vec3(luminance(color)), color, 1.3), 0.);
+	color = (color * (2.51 * color + .03)) / (color * (2.43 * color + .59) + .14);
+	color = pow(clamp(color, 0., 1.), vec3(1. / 2.2));
+	// Fine noise hides the steps between the colours of the display.
+	color += (hash(gl_FragCoord.xy + fract(uTime) * 97.) - .5) * .012;
+	fragColor = vec4(color, 1.);
 }

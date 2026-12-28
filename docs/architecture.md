@@ -29,7 +29,7 @@ flowchart LR
 | `src/env.ts`                | Build variables: the operator's name, address and contact                       |
 | `src/lib/weather/`          | Weather adapter, data model and calculations without browser objects            |
 | `src/lib/weather/fixtures/` | Recorded API responses for the tests                                            |
-| `src/lib/sky/`              | Rendered sky: WebGL renderer, two shaders and the mapping from weather to scene |
+| `src/lib/sky/`              | Rendered sky: WebGL renderer, its shaders and the mapping from weather to scene |
 | `src/lib/state/`            | Reactive state: places, weather, theme and access to local storage              |
 | `src/lib/format/`           | German number formats, times and descriptions                                   |
 | `src/lib/components/`       | Svelte components                                                               |
@@ -47,7 +47,7 @@ flowchart LR
 ```
 
 - The slider on the temperature curve only changes the chosen moment. Text and sky follow from it.
-- The renderer draws clouds at a low resolution and rain, snow and grading on top at full resolution. It lowers the cloud resolution on slow devices.
+- The sky is drawn in passes, see [Drawing the sky](#drawing-the-sky). On slow devices, the resolution goes down step by step, first that of the clouds, then that of the display. A median decides, so that a few long frames while the page loads change nothing. A paused sky is drawn at its best quality. Devices without a graphics card get a still image that follows the weather.
 - Clouds are drawn 30 times per second, rain and snow at most 60 times. Clouds drift too slowly to show a difference, and displays with 120 Hz would otherwise cost battery for nothing.
 - The shaders compile in the background, so that text and controls do not wait for them. Until the first image is drawn, and whenever the browser takes the graphics context away, the CSS gradient is visible.
 - The lens pass darkens the sky behind the text. Text over the sky needs a contrast of 4.5:1, large text and icons 3:1. The hardest case is a partly cloudy sky at noon in light mode.
@@ -60,6 +60,26 @@ flowchart LR
 - The styles are part of the page (`inlineStyleThreshold`), which saves a round trip before the first paint.
 - If a place is stored, a script in `src/app.html` connects to the forecast service while the app is still loading. `src/hooks.server.ts` inserts the address during the build, so that it stays in the adapter.
 - The font is not preloaded on purpose. It competes with the code on slow connections, and in a measurement on 2026-12-27 the weather appeared about 0.3 seconds later with it.
+
+## Drawing the sky
+
+The sky has to look sharp on displays with a high pixel density, up to 5K, without wasting battery.
+
+| Pass         | Size                           | Task                                                                                 |
+| ------------ | ------------------------------ | ------------------------------------------------------------------------------------ |
+| `noise`      | 96³, once                      | Fills a 3D texture with cloud shapes                                                 |
+| `atmosphere` | 192 pixels wide                | Calculates how air scatters sunlight. Runs only when the sun moves                   |
+| `clouds`     | A third of the next pass       | Marches through the cloud layer with light and shadow                                |
+| `accumulate` | Display, at most 7 megapixels  | Collects the clouds of the last frames into a sharp image                            |
+| `lens`       | Display, at most 15 megapixels | Draws sun, moon, stars, rain, snow and grading at the full resolution of the display |
+
+- Clouds are the expensive part. Each frame calculates only a ninth of their pixels. The accumulate pass moves the earlier ones along with the wind, so nothing smears.
+- While the weather changes, for example when someone drags the time slider, earlier pixels no longer fit. Until it settles, each frame is enlarged smoothly and blended as a whole. The clouds are softer for that moment, but show no coarse pixels. A paused sky has only one frame to show at first, so thin clouds can look slightly grainy there.
+- The sun is added after the sky behind the text has been darkened. Its glare fades out from the edge of the disc, because a hard edge between extreme brightness and the sky cannot be drawn smoothly.
+- Brightness beyond white has to survive until the last pass, so the textures use 16-bit floats. Browsers that cannot draw into them show the CSS gradient.
+- On displays with a wide colour range (P3), the canvas uses it.
+- The moon shows its true phase. Its position, and that of the sun from left to right, are chosen for the picture.
+- `common.glsl` is put in front of every shader that looks at the sky. Camera, sun and air are the same in all passes.
 
 ## Adapter rules
 

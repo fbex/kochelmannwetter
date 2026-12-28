@@ -39,7 +39,7 @@
 	header {
 		position: relative;
 		padding-block: 14px 92px;
-		background: linear-gradient(#22344c, #7d8ea3);
+		background: linear-gradient(#1f3a63, #6f8db3);
 		color: #fff;
 	}
 
@@ -47,16 +47,15 @@
 		display: inline-flex;
 		align-items: center;
 		min-height: 44px;
-		font-weight: 600;
+		font-weight: 550;
 	}
 
 	h1 {
 		margin: 28px 0 0;
-		font-size: clamp(40px, 7vw, 76px);
-		font-stretch: 88%;
-		font-weight: 600;
+		font-size: clamp(44px, 7vw, 88px);
+		font-weight: 350;
 		line-height: 1;
-		letter-spacing: -0.035em;
+		letter-spacing: -0.05em;
 	}
 
 	svg {
@@ -73,8 +72,8 @@
 	.line {
 		fill: none;
 		stroke: #fff;
-		stroke-opacity: 0.85;
-		stroke-width: 2;
+		stroke-opacity: 0.6;
+		stroke-width: 3.5;
 		vector-effect: non-scaling-stroke;
 	}
 

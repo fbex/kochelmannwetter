@@ -52,3 +52,13 @@ export function daylightKind(time: number, latitude: number): DaylightKind {
 	if (Math.abs(latitude + declination) - 90 > HORIZON) return 'polar-day';
 	return 'normal';
 }
+
+/** Days between two new moons. */
+const LUNAR_MONTH = 29.530588853;
+const KNOWN_NEW_MOON = Date.UTC(2000, 0, 6, 18, 14);
+
+/** Phase of the moon: 0 is new moon, 0.5 is full moon. Accurate to about half a day. */
+export function moonPhase(time: number): number {
+	const months = (time - KNOWN_NEW_MOON) / 86_400_000 / LUNAR_MONTH;
+	return months - Math.floor(months);
+}
