@@ -18,6 +18,7 @@
 
 <!-- The backdrop belongs to the dialog element, so a click on it targets the dialog itself. -->
 <dialog
+	class="window"
 	aria-label={label}
 	{@attach openModal}
 	{onclose}

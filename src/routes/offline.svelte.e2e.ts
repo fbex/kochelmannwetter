@@ -7,10 +7,14 @@ import { chooseMunich, mockServices } from './e2e-helpers.ts';
 
 test.use({ serviceWorkers: 'allow' });
 
-/** Resolves as soon as the app is stored on the device. */
+/** Resolves as soon as the app is stored on the device and the page uses the copy. */
 const appIsStored = (page: Page) =>
 	page.evaluate(async () => {
-		await navigator.serviceWorker.ready;
+		const { serviceWorker } = navigator;
+		await new Promise<void>((resolve) => {
+			serviceWorker.addEventListener('controllerchange', () => resolve());
+			if (serviceWorker.controller) resolve();
+		});
 	});
 
 const loseConnection = async (page: Page, context: BrowserContext) => {
@@ -46,6 +50,13 @@ test.describe('without a network', () => {
 		await page.goto('about:blank'); // leaves the app
 		await page.goto('/#muenchen-2867714');
 		await expect(page.getByText('Jetzt, Stand 16:45 Uhr')).toBeVisible();
+	});
+
+	test('also starts in the retro look', async ({ page }) => {
+		await page.getByRole('link', { name: 'Wie früher' }).click();
+		await expect(page.getByText('Obacht!')).toBeVisible();
+		await page.reload();
+		await expect(page.getByText('Jetzt, Stand 16:45 Uhr in München')).toBeVisible();
 	});
 
 	test('says so when the place of a link is not on the device', async ({ page }) => {
@@ -139,7 +150,7 @@ test('keeps the forecast of the own location only while it is selected', async (
 	await expect.poll(savedPlaces).toEqual(['2867714']);
 });
 
-test('stores only the start page and files with a hash in their name', async ({ page }) => {
+test('stores only the app in both looks and files with a hash in their name', async ({ page }) => {
 	await page.goto('/');
 	await appIsStored(page);
 	const paths = await page.evaluate(async () => {
@@ -147,7 +158,7 @@ test('stores only the start page and files with a hash in their name', async ({ 
 		const requests = await (await caches.open(name)).keys();
 		return requests.map(({ url }) => new URL(url).pathname);
 	});
-	expect(paths.filter((path) => !path.startsWith('/_app/immutable/'))).toEqual(['/']);
+	expect(paths.filter((path) => !path.startsWith('/_app/immutable/'))).toEqual(['/', '/retro']);
 	expect(paths.length).toBeGreaterThan(10);
 	// The map of the radar only loads when it is opened.
 	expect(paths.filter((path) => path.includes('maplibre'))).toEqual([]);
@@ -183,7 +194,8 @@ test.describe('after a deployment', () => {
 		let release = 1;
 		const server = createServer((request, response) => {
 			const { pathname } = new URL(request.url ?? '/', 'http://localhost');
-			const path = pathname === '/' ? '/index.html' : pathname;
+			const pages: Record<string, string> = { '/': '/index.html', '/retro': '/retro.html' };
+			const path = pages[pathname] ?? pathname;
 			readFile(join(ASSETS, path)).then(
 				(content) => {
 					const type = TYPES[extname(path)];

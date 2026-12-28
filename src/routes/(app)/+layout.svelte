@@ -4,6 +4,7 @@
 	import { MediaQuery } from 'svelte/reactivity';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
+	import { page } from '$app/state';
 	import AlertDialog from '#lib/components/AlertDialog.svelte';
 	import DayList from '#lib/components/DayList.svelte';
 	import Facts from '#lib/components/Facts.svelte';
@@ -13,6 +14,7 @@
 	import Overview from '#lib/components/Overview.svelte';
 	import PlaceTabs from '#lib/components/PlaceTabs.svelte';
 	import RadarDialog from '#lib/components/RadarDialog.svelte';
+	import RetroLink from '#lib/components/RetroLink.svelte';
 	import SearchDialog from '#lib/components/SearchDialog.svelte';
 	import ShareButton from '#lib/components/ShareButton.svelte';
 	import Sky from '#lib/components/Sky.svelte';
@@ -41,9 +43,35 @@
 	import { sunPosition } from '#lib/weather/sun.ts';
 	import { nextChange, sampleAt } from '#lib/weather/timeline.ts';
 	import type { Place } from '#lib/weather/types.ts';
+	import type { LayoutProps } from './$types';
+
+	let { children }: LayoutProps = $props();
+
+	/** The parts of the retro look, only on its page. */
+	const retro = $derived(page.data.retro);
 
 	const HOUR = 3_600_000;
 	const MINUTE = 60_000;
+
+	/** What messengers show of a shared link. */
+	const preview = $derived(
+		retro
+			? {
+					title: 'Wetter wie früher',
+					description: 'Wetterfrosch, Regenbogenschrift und die echte Vorhersage für deinen Ort.',
+					image: '/link-preview-retro.jpg',
+					imageText:
+						'Frosch aus Pixeln auf einer Temperaturkurve unter einem Himmel in groben Pixeln'
+				}
+			: {
+					title: 'Der Himmel über deinem Ort',
+					description:
+						'Aktuelles Wetter, Vorhersage und amtliche Warnungen, ohne Werbung und Tracking.',
+					image: '/link-preview.jpg',
+					imageText:
+						'Abendhimmel mit leuchtenden Wolken, darunter eine Temperaturkurve als Horizont'
+				}
+	);
 
 	const places = new Places();
 	const theme = new Theme();
@@ -72,6 +100,12 @@
 	/** Never the user's own place while a link is open: it would look like the linked one. */
 	const place = $derived(link ? null : places.selected);
 	const hash = $derived(place && placeHash(place));
+	/** Both looks show the same state, so changing the look keeps the place and the moment. */
+	const look = $derived(retro ? 'retro' : undefined);
+	const pathIn = $derived(
+		(look: 'retro' | undefined) =>
+			resolve(look === 'retro' ? '/(app)/retro' : '/(app)') + (hash ?? '')
+	);
 	const loading = $derived(weather.loading || link === 'loading');
 	const forecast = $derived(weather.forecast);
 	const alerts = $derived(
@@ -97,16 +131,14 @@
 		const sun = sunPosition(time, place.latitude, place.longitude);
 		const day = formatDay(localDate(time, timeZone), localDate(now, timeZone));
 		const clock = formatTime(time, timeZone);
+		const isDay = sun.elevation > -0.833;
 		return {
+			time,
+			isDay,
 			label: hours === 0 ? 'Jetzt' : `${day}, ${clock} Uhr`,
 			shortLabel: hours === 0 ? 'Jetzt' : clock,
 			sample,
-			outlook: describeOutlook(
-				sample.condition,
-				sun.elevation > -0.833,
-				nextChange(forecast, time),
-				timeZone
-			),
+			outlook: describeOutlook(sample.condition, isDay, nextChange(forecast, time), timeZone),
 			scene: sceneFrom(sample, sun)
 		};
 	});
@@ -116,6 +148,78 @@
 		forecast && (weather.saved || weather.error)
 			? `, ${describeAge(forecast.current.time, now, forecast.timeZone)}`
 			: ''
+	);
+
+	/** Said in place of the weather when there is none. */
+	const notice = $derived.by(() => {
+		if (moment) return null;
+		if (weather.error && place) {
+			return {
+				title: `Kein Wetter für ${place.name}`,
+				text: ERROR_MESSAGES[weather.error],
+				failed: true,
+				action: 'Noch einmal versuchen',
+				run: () => void retry(() => weather.load(place))
+			};
+		}
+		const search = { action: 'Ort suchen', run: () => (openDialog = 'search') };
+		if (link === 'unknown') {
+			return {
+				title: 'Dieser Link führt zu keinem Ort',
+				text: 'Vielleicht wurde er beim Kopieren abgeschnitten. Suche den Ort stattdessen.',
+				failed: true,
+				...search
+			};
+		}
+		if (link && link !== 'loading') {
+			return {
+				title: 'Der Ort lässt sich nicht laden',
+				text: ERROR_MESSAGES[link],
+				failed: true,
+				action: 'Noch einmal versuchen',
+				run: () => void retry(openLink)
+			};
+		}
+		if (ready && !place && !link) {
+			return {
+				title: 'Welches Wetter interessiert dich?',
+				text: 'Suche einen Ort oder verwende deinen Standort.',
+				failed: false,
+				...search
+			};
+		}
+		return null;
+	});
+
+	/** What is missing or old, below the weather. */
+	const notes = $derived.by(() => {
+		const all: { text: string; urgent: boolean }[] = [];
+		if (weather.alerts?.status === 'unavailable')
+			all.push({ text: 'Amtliche Warnungen sind gerade nicht abrufbar.', urgent: false });
+		else if (weather.saved && !weather.alerts)
+			all.push({ text: 'Amtliche Warnungen werden abgerufen …', urgent: false });
+		if (weather.error)
+			all.push({
+				text:
+					weather.error === 'network'
+						? 'Keine Verbindung. Du siehst die letzte Vorhersage.'
+						: 'Die Aktualisierung hat nicht geklappt. Du siehst die letzte Vorhersage.',
+				urgent: true
+			});
+		return all;
+	});
+
+	/** For example "Sturmböen ab morgen, 03:00 Uhr (+1)". */
+	const alertText = $derived(
+		forecast && alerts.length > 0
+			? [
+					formatAlertEvent(alerts[0].event),
+					describeAlertPeriod(alerts[0], now, forecast.timeZone),
+					alerts.length > 1 ? `(+${alerts.length - 1})` : ''
+				]
+					.join(' ')
+					.trim()
+			: null
 	);
 
 	const today = $derived(forecast ? localDate(now, forecast.timeZone) : '');
@@ -151,7 +255,8 @@
 	/** The address follows the place, so that a bookmark or a reload leads back to it. */
 	$effect(() => {
 		if (!ready || link || location.hash === (hash ?? '')) return;
-		void goto(resolve(hash ? `/${hash}` : '/'), { replace: true, shallow: true });
+		// eslint-disable-next-line svelte/no-navigation-without-resolve -- pathIn does
+		void goto(pathIn(look), { replace: true, shallow: true });
 	});
 
 	/** Shows the place of the current address. */
@@ -270,200 +375,20 @@
 	<meta property="og:type" content="website" />
 	<meta property="og:locale" content="de_DE" />
 	<meta property="og:site_name" content="Kochelmannwetter" />
-	<meta property="og:title" content="Der Himmel über deinem Ort" />
-	<meta
-		property="og:description"
-		content="Aktuelles Wetter, Vorhersage und amtliche Warnungen, ohne Werbung und Tracking."
-	/>
+	<meta property="og:title" content={preview.title} />
+	<meta property="og:description" content={preview.description} />
 	{#if SITE_ORIGIN}
-		<meta property="og:image" content="{SITE_ORIGIN}/link-preview.jpg" />
+		<meta property="og:image" content="{SITE_ORIGIN}{preview.image}" />
 		<meta property="og:image:type" content="image/jpeg" />
 		<meta property="og:image:width" content="1200" />
 		<meta property="og:image:height" content="630" />
-		<meta
-			property="og:image:alt"
-			content="Abendhimmel mit leuchtenden Wolken, darunter eine Temperaturkurve als Horizont"
-		/>
+		<meta property="og:image:alt" content={preview.imageText} />
 		<meta name="twitter:card" content="summary_large_image" />
 	{/if}
 </svelte:head>
 
-<main>
-	<div
-		class={['hero', { full: ready && !moment && !loading }]}
-		style:view-transition-name={overviewOpen ? null : 'sky'}
-	>
-		<Sky
-			scene={moment?.scene ?? IDLE_SCENE}
-			dark={theme.dark}
-			paused={paused || overviewOpen || openDialog === 'radar'}
-		/>
-		<div class="page-width">
-			<header>
-				{#if places.tabs.length > 1}
-					<button
-						class="all-places"
-						aria-label="{place ? `${place.name}, alle` : 'Alle'} Orte im Überblick"
-						onclick={openOverview}
-					>
-						<Icon name="overview" />
-						<span>{place?.name ?? 'Orte'}</span>
-					</button>
-				{/if}
-				<div class={['tabs', { several: places.tabs.length > 1 }]}>
-					<PlaceTabs places={places.tabs} selected={place} onselect={select} />
-				</div>
-				{#if place && place.id !== HERE_ID}
-					<button
-						class="tool"
-						aria-label="{place.name} als Favorit"
-						aria-pressed={places.selectedIsFavourite}
-						onclick={() => places.toggleFavourite()}
-					>
-						<Icon name="star" filled={places.selectedIsFavourite} />
-					</button>
-				{/if}
-				<button
-					class="tool"
-					aria-label="Ort suchen"
-					bind:this={searchButton}
-					onclick={() => (openDialog = 'search')}
-				>
-					<Icon name="search" />
-				</button>
-				<button
-					class="tool"
-					aria-label={paused ? 'Bewegung starten' : 'Bewegung anhalten'}
-					onclick={() => (paused = !paused)}
-				>
-					<Icon name={paused ? 'play' : 'pause'} />
-				</button>
-				<button
-					class="tool"
-					aria-label={theme.dark ? 'Helles Design' : 'Dunkles Design'}
-					onclick={() => theme.toggle()}
-				>
-					<Icon name="theme" />
-				</button>
-			</header>
-
-			<!-- Always there, because screen readers only announce changes of an existing element. -->
-			<p class="visually-hidden" role="status">
-				{#if place && forecast && !weather.saved}
-					Wetter in {place.name} ist geladen
-				{:else if loading}
-					Wetter wird geladen …
-				{/if}
-			</p>
-
-			<div class={['now', { grounded: moment }]}>
-				{#if moment && forecast && place}
-					<h1 class="visually-hidden" tabindex="-1" bind:this={heading}>
-						Wetter in {place.name}
-					</h1>
-					<p class="when">{moment.label}<span class="age">{age}</span></p>
-					<p class="temperature">{formatDegrees(moment.sample.temperature)}</p>
-					<p class="outlook">{moment.outlook}</p>
-					<p class="details">
-						Gefühlt {formatDegrees(moment.sample.feelsLike)}, Wind
-						{formatNumber(moment.sample.windSpeed)} km/h
-					</p>
-					{#if hasRadar || hash || alerts.length > 0}
-						<div class={['actions', { shared: hasRadar && alerts.length > 0 }]}>
-							{#if hasRadar}
-								<button
-									class="action"
-									aria-label="Regenradar"
-									onclick={() => (openDialog = 'radar')}
-								>
-									<Icon name="radar" /> <span><span class="long">Regen</span>radar</span>
-								</button>
-							{/if}
-							{#if hash}
-								{#key hash}<ShareButton name={place.name} {hash} />{/key}
-							{/if}
-							{#if alerts.length > 0}
-								<button class="alert" onclick={() => (openDialog = 'alerts')}>
-									<Icon name="warning" />
-									<span>
-										{formatAlertEvent(alerts[0].event)}
-										{describeAlertPeriod(alerts[0], now, forecast.timeZone)}
-										{#if alerts.length > 1}(+{alerts.length - 1}){/if}
-									</span>
-								</button>
-							{/if}
-						</div>
-					{/if}
-					{#if weather.alerts?.status === 'unavailable'}
-						<p class="details">Amtliche Warnungen sind gerade nicht abrufbar.</p>
-					{:else if weather.saved && !weather.alerts}
-						<p class="details">Amtliche Warnungen werden abgerufen …</p>
-					{/if}
-					{#if weather.error}
-						<p class="details" role="status">
-							{weather.error === 'network'
-								? 'Keine Verbindung. Du siehst die letzte Vorhersage.'
-								: 'Die Aktualisierung hat nicht geklappt. Du siehst die letzte Vorhersage.'}
-						</p>
-					{/if}
-				{:else if weather.error && place}
-					<h1 class="outlook" tabindex="-1" bind:this={heading}>Kein Wetter für {place.name}</h1>
-					<p class="details" role="alert">{ERROR_MESSAGES[weather.error]}</p>
-					<button class="action" onclick={() => retry(() => weather.load(place))}>
-						Noch einmal versuchen
-					</button>
-				{:else if link && link !== 'loading'}
-					<h1 class="outlook" tabindex="-1" bind:this={heading}>
-						{link === 'unknown'
-							? 'Dieser Link führt zu keinem Ort'
-							: 'Der Ort lässt sich nicht laden'}
-					</h1>
-					<p class="details" role="alert">
-						{link === 'unknown'
-							? 'Vielleicht wurde er beim Kopieren abgeschnitten. Suche den Ort stattdessen.'
-							: ERROR_MESSAGES[link]}
-					</p>
-					{#if link === 'unknown'}
-						<button class="action" onclick={() => (openDialog = 'search')}>
-							<Icon name="search" /> Ort suchen
-						</button>
-					{:else}
-						<button class="action" onclick={() => retry(openLink)}>Noch einmal versuchen</button>
-					{/if}
-				{:else if ready && !place && !link}
-					<h1 class="outlook">Welches Wetter interessiert dich?</h1>
-					<p class="details">Suche einen Ort oder verwende deinen Standort.</p>
-					<button class="action" onclick={() => (openDialog = 'search')}>
-						<Icon name="search" /> Ort suchen
-					</button>
-				{:else}
-					<h1 class="visually-hidden">Kochelmannwetter</h1>
-					<p class="when" aria-hidden="true">{ready ? 'Wetter wird geladen …' : ''}</p>
-					<noscript><p class="outlook">Diese Seite braucht JavaScript.</p></noscript>
-				{/if}
-			</div>
-		</div>
-		{#if moment && forecast}
-			<Horizon
-				{forecast}
-				start={now}
-				bind:hours
-				label={moment.shortLabel}
-				valueText="{moment.label}, {formatDegrees(moment.sample.temperature)}, {moment.outlook}"
-			/>
-		{/if}
-	</div>
-
-	{#if forecast && place}
-		<div class="page-width overview">
-			<DayList days={forecast.daily.filter(({ date }) => date >= today)} {today} />
-			<Facts {forecast} {place} {today} {now} airQuality={weather.airQuality} />
-		</div>
-	{/if}
-</main>
-
-<footer class="page-width">
-	<p>
+{#snippet credits()}
+	<p class="credits">
 		Wetterdaten: <a href="https://open-meteo.com/">Open-Meteo</a> (CC BY 4.0). Luftqualität und
 		Pollen: <a href="https://atmosphere.copernicus.eu/">Copernicus</a> über Open-Meteo. Warnungen:
 		<a href="https://www.dwd.de/">Deutscher Wetterdienst</a> über
@@ -473,8 +398,185 @@
 	<div class="links">
 		<LegalLinks />
 		<SourceLink />
+		{#if !look}<RetroLink path={pathIn('retro')} />{/if}
 	</div>
-</footer>
+{/snippet}
+
+{#if retro}
+	<retro.Retro
+		places={places.tabs}
+		{place}
+		{forecast}
+		moment={moment && { ...moment, label: moment.label + age }}
+		{notice}
+		{notes}
+		{loading}
+		path={hash && pathIn('retro')}
+		usualPath={pathIn(undefined)}
+		alert={alertText}
+		{hasRadar}
+		airQuality={weather.airQuality}
+		{now}
+		{today}
+		bind:hours
+		bind:heading
+		bind:searchButton
+		favourite={place && place.id !== HERE_ID ? places.selectedIsFavourite : null}
+		dark={theme.dark}
+		{paused}
+		still={reducedMotion.current}
+		covered={overviewOpen || openDialog === 'radar'}
+		{credits}
+		onselect={select}
+		onfavourite={() => places.toggleFavourite()}
+		onoverview={openOverview}
+		onsearch={() => (openDialog = 'search')}
+		onpause={() => (paused = !paused)}
+		ontheme={() => theme.toggle()}
+		onradar={() => (openDialog = 'radar')}
+		onalerts={() => (openDialog = 'alerts')}
+	/>
+{:else}
+	<main>
+		<div
+			class={['hero', { full: ready && !moment && !loading }]}
+			style:view-transition-name={overviewOpen ? null : 'sky'}
+		>
+			<Sky
+				scene={moment?.scene ?? IDLE_SCENE}
+				dark={theme.dark}
+				paused={paused || overviewOpen || openDialog === 'radar'}
+			/>
+			<div class="page-width">
+				<header>
+					{#if places.tabs.length > 1}
+						<button
+							class="all-places"
+							aria-label="{place ? `${place.name}, alle` : 'Alle'} Orte im Überblick"
+							onclick={openOverview}
+						>
+							<Icon name="overview" />
+							<span>{place?.name ?? 'Orte'}</span>
+						</button>
+					{/if}
+					<div class={['tabs', { several: places.tabs.length > 1 }]}>
+						<PlaceTabs places={places.tabs} selected={place} onselect={select} />
+					</div>
+					{#if place && place.id !== HERE_ID}
+						<button
+							class="tool"
+							aria-label="{place.name} als Favorit"
+							aria-pressed={places.selectedIsFavourite}
+							onclick={() => places.toggleFavourite()}
+						>
+							<Icon name="star" filled={places.selectedIsFavourite} />
+						</button>
+					{/if}
+					<button
+						class="tool"
+						aria-label="Ort suchen"
+						bind:this={searchButton}
+						onclick={() => (openDialog = 'search')}
+					>
+						<Icon name="search" />
+					</button>
+					<button
+						class="tool"
+						aria-label={paused ? 'Bewegung starten' : 'Bewegung anhalten'}
+						onclick={() => (paused = !paused)}
+					>
+						<Icon name={paused ? 'play' : 'pause'} />
+					</button>
+					<button
+						class="tool"
+						aria-label={theme.dark ? 'Helles Design' : 'Dunkles Design'}
+						onclick={() => theme.toggle()}
+					>
+						<Icon name="theme" />
+					</button>
+				</header>
+
+				<!-- Always there, because screen readers only announce changes of an existing element. -->
+				<p class="visually-hidden" role="status">
+					{#if place && forecast && !weather.saved}
+						Wetter in {place.name} ist geladen
+					{:else if loading}
+						Wetter wird geladen …
+					{/if}
+				</p>
+
+				<div class={['now', { grounded: moment }]}>
+					{#if moment && forecast && place}
+						<h1 class="visually-hidden" tabindex="-1" bind:this={heading}>
+							Wetter in {place.name}
+						</h1>
+						<p class="when">{moment.label}<span class="age">{age}</span></p>
+						<p class="temperature">{formatDegrees(moment.sample.temperature)}</p>
+						<p class="outlook">{moment.outlook}</p>
+						<p class="details">
+							Gefühlt {formatDegrees(moment.sample.feelsLike)}, Wind
+							{formatNumber(moment.sample.windSpeed)} km/h
+						</p>
+						{#if hasRadar || hash || alerts.length > 0}
+							<div class={['actions', { shared: hasRadar && alerts.length > 0 }]}>
+								{#if hasRadar}
+									<button
+										class="action"
+										aria-label="Regenradar"
+										onclick={() => (openDialog = 'radar')}
+									>
+										<Icon name="radar" /> <span><span class="long">Regen</span>radar</span>
+									</button>
+								{/if}
+								{#if hash}
+									{#key hash}<ShareButton name={place.name} path={pathIn(look)} />{/key}
+								{/if}
+								{#if alertText}
+									<button class="alert" onclick={() => (openDialog = 'alerts')}>
+										<Icon name="warning" />
+										<span>{alertText}</span>
+									</button>
+								{/if}
+							</div>
+						{/if}
+						{#each notes as { text, urgent } (text)}
+							<p class="details" role={urgent ? 'status' : undefined}>{text}</p>
+						{/each}
+					{:else if notice}
+						<h1 class="outlook" tabindex="-1" bind:this={heading}>{notice.title}</h1>
+						<p class="details" role={notice.failed ? 'alert' : undefined}>{notice.text}</p>
+						<button class="action" onclick={notice.run}>
+							{#if notice.action === 'Ort suchen'}<Icon name="search" />{/if}
+							{notice.action}
+						</button>
+					{:else}
+						<h1 class="visually-hidden">Kochelmannwetter</h1>
+						<p class="when" aria-hidden="true">{ready ? 'Wetter wird geladen …' : ''}</p>
+						<noscript><p class="outlook">Diese Seite braucht JavaScript.</p></noscript>
+					{/if}
+				</div>
+			</div>
+			{#if moment && forecast}
+				<Horizon
+					{forecast}
+					start={now}
+					bind:hours
+					label={moment.shortLabel}
+					valueText="{moment.label}, {formatDegrees(moment.sample.temperature)}, {moment.outlook}"
+				/>
+			{/if}
+		</div>
+
+		{#if forecast && place}
+			<div class="page-width overview">
+				<DayList days={forecast.daily.filter(({ date }) => date >= today)} {today} />
+				<Facts {forecast} {place} {today} {now} airQuality={weather.airQuality} />
+			</div>
+		{/if}
+	</main>
+
+	<footer class="page-width">{@render credits()}</footer>
+{/if}
 
 {#if overviewOpen}
 	<Overview
@@ -485,6 +587,7 @@
 		dark={theme.dark}
 		{paused}
 		{growing}
+		coarse={retro ? { pixel: 3, onframe: retro.ditherCanvas } : undefined}
 		onselect={openFromOverview}
 		onsearch={() => (openDialog = 'search')}
 		onpause={() => (paused = !paused)}
@@ -499,6 +602,8 @@
 {:else if openDialog === 'radar' && forecast && place}
 	<RadarDialog {place} {now} dark={theme.dark} timeZone={forecast.timeZone} onclose={closeDialog} />
 {/if}
+
+{@render children()}
 
 <style>
 	/* Keeps the footer below the screen, so that it does not jump when the forecast arrives. */
@@ -672,7 +777,7 @@
 		font-size: 14px;
 	}
 
-	footer p {
+	.credits {
 		max-width: 48em;
 		margin: 0;
 	}

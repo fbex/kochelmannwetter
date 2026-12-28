@@ -4,7 +4,9 @@ declare global {
 	namespace App {
 		// interface Error {}
 		// interface Locals {}
-		// interface PageData {}
+		interface PageData {
+			retro?: typeof import('#lib/retro/index.ts');
+		}
 		// interface PageState {}
 		// interface Platform {}
 	}

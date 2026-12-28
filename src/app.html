@@ -14,7 +14,8 @@
 			// place: without one, nothing may be sent before the user has chosen something.
 			// The legal pages show no weather, so they connect to nobody.
 			try {
-				if (location.pathname === '/' && localStorage.getItem('kochelmannwetter:selected')) {
+				const isApp = location.pathname === '/' || location.pathname === '/retro';
+				if (isApp && localStorage.getItem('kochelmannwetter:selected')) {
 					const link = document.createElement('link');
 					link.rel = 'preconnect';
 					link.crossOrigin = 'anonymous';

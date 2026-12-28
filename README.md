@@ -1,6 +1,6 @@
 # Kochelmannwetter
 
-A weather app for the browser: current weather, the next 24 hours, ten days, air quality and pollen, official alerts and a rain radar for Germany, below a sky that is rendered live from the forecast. All favourites can be compared at the same moment, and every place has its own link. The app can be installed and shows the last forecast without a network. A hobby project without ads, tracking or a backend.
+A weather app for the browser: current weather, the next 24 hours, ten days, air quality and pollen, official alerts and a rain radar for Germany, below a sky that is rendered live from the forecast. All favourites can be compared at the same moment, and every place has its own link. It also has a [retro look](docs/architecture.md#retro-look) at `/retro`. The app can be installed and shows the last forecast without a network. A hobby project without ads, tracking or a backend.
 
 The user interface is German. Everything technical in this repository is English.
 
@@ -37,4 +37,4 @@ Weather data by [Open-Meteo](https://open-meteo.com/) (CC BY 4.0), air quality a
 
 ## License
 
-The code is available under the [MIT License](LICENSE). It does not cover the weather and map data, including the recorded responses in `src/lib/weather/fixtures/`: the terms of the providers under [Data](#data) apply. If you run your own copy, note that the free access to Open-Meteo is [for non-commercial use only](https://open-meteo.com/en/terms). The font Mona Sans is under the [SIL Open Font License](https://github.com/github/mona-sans).
+The code is available under the [MIT License](LICENSE). It does not cover the weather and map data, including the recorded responses in `src/lib/weather/fixtures/`: the terms of the providers under [Data](#data) apply. If you run your own copy, note that the free access to Open-Meteo is [for non-commercial use only](https://open-meteo.com/en/terms). The fonts [Mona Sans](https://github.com/github/mona-sans) and [Comic Relief](https://github.com/loudifier/Comic-Relief) are under the SIL Open Font License.
