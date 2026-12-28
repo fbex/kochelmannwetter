@@ -130,7 +130,8 @@
 			if (document.hidden) return;
 			view.now = Date.now();
 			if (place) weather.refresh(place);
-			else if (view.link === 'network') void openLink();
+			// Not openLink, which would close a search that the user has opened in the meantime.
+			else if (view.link === 'network') void view.open(placeIdFromHash(location.hash));
 			if (overviewOpen) overviewWeather.refresh(places.tabs);
 		};
 		const timer = setInterval(update, MINUTE);

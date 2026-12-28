@@ -106,6 +106,20 @@ test('offers another try when the place cannot be loaded', async ({ page }) => {
 	await expect(page.getByRole('heading', { name: 'Wetter in Stuttgart' })).toBeFocused();
 });
 
+test('keeps the search open while it tries again on its own', async ({ page }) => {
+	await page.route(PLACE_REQUEST, (route) => route.abort());
+	await page.goto('/#stuttgart-2825297');
+	await expect(page.getByRole('alert')).toContainText('Keine Verbindung');
+	await page.getByRole('button', { name: 'Ort suchen' }).click();
+	const search = page.getByLabel('Ort oder Postleitzahl');
+	await search.fill('Mün');
+
+	await answerPlace(page);
+	await page.evaluate(() => window.dispatchEvent(new Event('online')));
+	await expect(page).toHaveTitle('Stuttgart · Kochelmannwetter');
+	await expect(search).toHaveValue('Mün');
+});
+
 test.describe('sharing', () => {
 	test('copies the link with the mouse and the keyboard', async ({ page, context }) => {
 		await context.grantPermissions(['clipboard-read', 'clipboard-write']);
