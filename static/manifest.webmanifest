@@ -1,0 +1,23 @@
+{
+	"id": "/",
+	"name": "Kochelmannwetter",
+	"short_name": "Kochelmann",
+	"description": "Aktuelles Wetter, Vorhersage und amtliche Warnungen, ohne Werbung und Tracking.",
+	"lang": "de",
+	"start_url": "/",
+	"scope": "/",
+	"display": "standalone",
+	"theme_color": "#22344c",
+	"background_color": "#22344c",
+	"categories": ["weather"],
+	"icons": [
+		{ "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+		{ "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+		{
+			"src": "/icons/maskable-512.png",
+			"sizes": "512x512",
+			"type": "image/png",
+			"purpose": "maskable"
+		}
+	]
+}

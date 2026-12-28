@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { formatDegrees, localHour } from '#lib/format/format.ts';
+	import { temperatureColor } from '#lib/format/temperature-color.ts';
 	import { isSnow, isWet } from '#lib/weather/conditions.ts';
 	import { sampleAt, TIMELINE_HOURS } from '#lib/weather/timeline.ts';
 	import type { Forecast } from '#lib/weather/types.ts';
@@ -23,18 +24,20 @@
 	} = $props();
 
 	const HOUR = 3_600_000;
-	const HEIGHT = 212;
+	const HEIGHT = 220;
 	const CURVE_TOP = 42;
 	const CURVE_HEIGHT = 62;
-	const KNOB_RADIUS = 14;
-	const LABEL_WIDTH = 58;
-	const LABEL_HEIGHT = 26;
+	const KNOB_RADIUS = 15;
+	const LABEL_WIDTH = 64;
+	const LABEL_HEIGHT = 30;
 	/** Invisible grip of the range input, wide enough for a finger. */
 	const GRIP_WIDTH = 44;
 	const STEPS = TIMELINE_HOURS * 4;
 
 	let width = $state(0);
-	const padding = $derived(Math.max(24, (width - 1180) / 2 + Math.max(20, width * 0.04)));
+	/** The curve is as wide as the text, see --page-width in app.css. */
+	const pageWidth = $derived(Math.min(Math.max(1180, width * 0.6), 1560));
+	const padding = $derived(Math.max(24, (width - pageWidth) / 2 + Math.max(20, width * 0.04)));
 	const x = $derived((hour: number) => padding + (hour / TIMELINE_HOURS) * (width - 2 * padding));
 
 	const samples = $derived(
@@ -57,6 +60,16 @@
 		`M-2 ${curve[0].y}` +
 			curve.map((point) => `L${point.x.toFixed(1)} ${point.y.toFixed(1)}`).join('') +
 			`L${width + 2} ${curve[STEPS].y}`
+	);
+
+	/** Colours of the temperatures along the curve. */
+	const colors = $derived(
+		samples
+			.filter((_, i) => i % 4 === 0)
+			.map(({ temperature }, i) => ({
+				offset: i / TIMELINE_HOURS,
+				color: temperatureColor(temperature)
+			}))
 	);
 
 	const precipitation = $derived(
@@ -107,12 +120,32 @@
 	/>
 	{#if width > 0}
 		<svg viewBox="0 0 {width} {HEIGHT}" aria-hidden="true">
+			<defs>
+				<linearGradient
+					id="temperatures"
+					gradientUnits="userSpaceOnUse"
+					x1={x(0)}
+					x2={x(TIMELINE_HOURS)}
+				>
+					{#each colors as { offset, color } (offset)}
+						<stop {offset} stop-color={color} />
+					{/each}
+				</linearGradient>
+				<linearGradient id="depth" x2="0" y2="1">
+					<stop stop-color="#fff" />
+					<stop offset="0.75" stop-color="#fff" stop-opacity="0" />
+				</linearGradient>
+				<mask id="fade">
+					<path d="{line}V{HEIGHT + 2}H-2z" fill="url(#depth)" />
+				</mask>
+			</defs>
 			<path class="ground" d="{line}V{HEIGHT + 2}H-2z" />
-			<path class="line" d={line} />
+			<rect class="glow" {width} height={HEIGHT} fill="url(#temperatures)" mask="url(#fade)" />
+			<path class="line" d={line} stroke="url(#temperatures)" />
 			{#each precipitation as bar (bar.x)}
 				<path
 					class={['precipitation', { snow: bar.snow }]}
-					d="M{bar.x} {bar.y + 9}v{4 + bar.strength * 34}"
+					d="M{bar.x} {bar.y + 12}v{3 + bar.strength * 34}"
 					opacity={0.45 + bar.strength * 0.5}
 				/>
 			{/each}
@@ -123,7 +156,7 @@
 			<g transform="translate({knob.x} {knob.y})">
 				<path class="pointer" d="M0 -26V0" />
 				<circle class="knob" r={KNOB_RADIUS} />
-				<path class="arrows" d="M-4 -4l-4 4 4 4M4 -4l4 4-4 4" />
+				<path class="arrows" d="M-3.5 -3.5L-7 0l3.5 3.5M3.5 -3.5L7 0l-3.5 3.5" />
 				<rect
 					class="label"
 					x={labelX - LABEL_WIDTH / 2}
@@ -188,30 +221,35 @@
 
 	.line {
 		fill: none;
-		stroke: #fff;
-		stroke-opacity: 0.85;
-		stroke-width: 2;
+		stroke-width: 3.5;
+	}
+
+	/* The warmth of the air above shines into the ground. */
+	.glow {
+		opacity: 0.28;
 	}
 
 	.precipitation {
 		stroke: var(--rain);
-		stroke-width: 2;
+		stroke-width: 3;
 		stroke-linecap: round;
 	}
 
 	.precipitation.snow {
-		stroke-dasharray: 0 6;
+		stroke-dasharray: 0 7;
 	}
 
 	text {
 		fill: var(--text);
-		font-size: 15px;
-		font-weight: 600;
+		font-size: 16px;
+		font-weight: 550;
 		text-anchor: middle;
 	}
 
 	.hour {
 		fill: var(--text-soft);
+		font-size: 14px;
+		font-weight: 450;
 	}
 
 	.pointer {
@@ -221,30 +259,31 @@
 
 	.knob {
 		fill: #fff;
-		stroke: light-dark(#14171c, #0a0c10);
-		stroke-width: 2;
+		filter: drop-shadow(0 2px 6px #0006);
 	}
 
 	.arrows {
 		fill: none;
-		stroke: #14171c;
-		stroke-width: 2;
+		stroke: #10141b;
+		stroke-width: 1.8;
 		stroke-linecap: round;
 		stroke-linejoin: round;
 	}
 
 	.label {
 		fill: #fff;
+		filter: drop-shadow(0 2px 10px #0004);
 	}
 
 	.label-text {
-		fill: #14171c;
+		fill: #10141b;
+		font-size: 15px;
 		dominant-baseline: central;
-		font-variant-numeric: tabular-nums;
 	}
 
+	/* The knob is white in both modes, so the ring is the dark blue of the light mode. */
 	input:focus-visible + svg .knob {
-		stroke: var(--rain);
+		stroke: #1763c6;
 		stroke-width: 4;
 	}
 </style>

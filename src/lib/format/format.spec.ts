@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+	describeAge,
 	describeAlertPeriod,
 	describeOutlook,
 	describeRadarOutlook,
@@ -29,6 +30,7 @@ describe('numbers and times', () => {
 	});
 
 	it('names days relative to today', () => {
+		expect(formatDay('2026-12-26', '2026-12-27')).toBe('Gestern');
 		expect(formatDay('2026-12-27', '2026-12-27')).toBe('Heute');
 		expect(formatDay('2026-12-28', '2026-12-27')).toBe('Morgen');
 		expect(formatDay('2026-12-29', '2026-12-27')).toBe('Dienstag');
@@ -43,6 +45,11 @@ describe('numbers and times', () => {
 });
 
 describe('descriptions', () => {
+	it('names the age of old values', () => {
+		expect(describeAge(now, now + 3_600_000, BERLIN)).toBe('Stand 16:45 Uhr');
+		expect(describeAge(now, now + 86_400_000, BERLIN)).toBe('Stand gestern, 16:45 Uhr');
+	});
+
 	it('announces the next change', () => {
 		const time = Date.parse('2026-12-27T18:30:00Z');
 		expect(describeOutlook('light-rain', false, { kind: 'dry', time }, BERLIN)).toBe(

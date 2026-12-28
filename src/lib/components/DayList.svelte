@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { describeCondition } from '#lib/format/describe.ts';
 	import { formatDay, formatDegrees, formatPercent } from '#lib/format/format.ts';
+	import { temperatureColor } from '#lib/format/temperature-color.ts';
 	import type { DailyWeather } from '#lib/weather/types.ts';
 	import ConditionIcon from './ConditionIcon.svelte';
 
@@ -14,19 +15,6 @@
 	const position = $derived(
 		(temperature: number) => ((temperature - lowest) / Math.max(highest - lowest, 1)) * 100
 	);
-
-	const color = (temperature: number) =>
-		temperature <= -6
-			? '#7a7fe0'
-			: temperature <= 0
-				? '#4f8fe8'
-				: temperature <= 5
-					? '#2fa9c4'
-					: temperature <= 10
-						? '#3fb58a'
-						: temperature <= 18
-							? '#d9a92c'
-							: '#ea7434';
 </script>
 
 <section>
@@ -39,21 +27,31 @@
 				<span class="condition" aria-hidden="true">{describeCondition(day.condition)}</span>
 				<span class="chance">
 					{#if day.precipitationChance !== null && day.precipitationChance >= 0.05}
+						<span class="visually-hidden">Niederschlag</span>
 						{formatPercent(day.precipitationChance)}
 					{/if}
 				</span>
-				<span class="low">{formatDegrees(day.temperatureMin)}</span>
+				<span class="low">
+					<span class="visually-hidden">Tiefstwert</span>
+					{formatDegrees(day.temperatureMin)}
+				</span>
 				<span class={['track', { trend: i >= TREND_FROM }]}>
 					<span
 						class="range"
 						style:left="{position(day.temperatureMin)}%"
 						style:right="{100 - position(day.temperatureMax)}%"
-						style:background="linear-gradient(90deg, {color(day.temperatureMin)}, {color(
+						style:background="linear-gradient(90deg in oklch, {temperatureColor(
+							day.temperatureMin
+						)},
+						{temperatureColor((day.temperatureMin + day.temperatureMax) / 2)}, {temperatureColor(
 							day.temperatureMax
 						)})"
 					></span>
 				</span>
-				<span class="high">{formatDegrees(day.temperatureMax)}</span>
+				<span class="high">
+					<span class="visually-hidden">Höchstwert</span>
+					{formatDegrees(day.temperatureMax)}
+				</span>
 			</li>
 		{/each}
 	</ol>
@@ -63,12 +61,11 @@
 <style>
 	li {
 		display: grid;
-		grid-template-columns: 98px 26px minmax(0, 1.5fr) 50px 34px minmax(70px, 1fr) 34px;
+		grid-template-columns: 104px 30px minmax(0, 1.2fr) 50px 34px minmax(90px, 1.2fr) 34px;
 		align-items: center;
-		gap: 12px;
-		min-height: 50px;
+		gap: 14px;
+		min-height: 56px;
 		border-top: 1px solid var(--line);
-		font-variant-numeric: tabular-nums;
 	}
 
 	li:first-child {
@@ -77,7 +74,7 @@
 
 	b,
 	.high {
-		font-weight: 650;
+		font-weight: 600;
 	}
 
 	.chance {
@@ -97,7 +94,7 @@
 
 	.track {
 		position: relative;
-		height: 5px;
+		height: 6px;
 		border-radius: 3px;
 		background: var(--line);
 	}
@@ -105,7 +102,7 @@
 	.range {
 		position: absolute;
 		inset-block: 0;
-		min-width: 5px;
+		min-width: 6px;
 		border-radius: 3px;
 	}
 
@@ -125,7 +122,7 @@
 		}
 
 		li {
-			grid-template-columns: 94px 22px 48px 32px minmax(40px, 1fr) 32px;
+			grid-template-columns: 94px 30px 48px 32px minmax(40px, 1fr) 32px;
 			gap: 8px;
 		}
 	}

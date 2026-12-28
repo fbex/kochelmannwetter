@@ -1,16 +1,18 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { onMount, tick } from 'svelte';
 	import { MediaQuery } from 'svelte/reactivity';
 	import AlertDialog from '#lib/components/AlertDialog.svelte';
 	import DayList from '#lib/components/DayList.svelte';
 	import Facts from '#lib/components/Facts.svelte';
 	import Horizon from '#lib/components/Horizon.svelte';
 	import Icon from '#lib/components/Icon.svelte';
+	import LegalLinks from '#lib/components/LegalLinks.svelte';
 	import PlaceTabs from '#lib/components/PlaceTabs.svelte';
 	import RadarDialog from '#lib/components/RadarDialog.svelte';
 	import SearchDialog from '#lib/components/SearchDialog.svelte';
 	import Sky from '#lib/components/Sky.svelte';
 	import {
+		describeAge,
 		describeAlertPeriod,
 		describeOutlook,
 		ERROR_MESSAGES,
@@ -47,10 +49,16 @@
 	let openDialog = $state<'search' | 'alerts' | 'radar' | null>(null);
 	/** Follows the system setting until the user presses the button. */
 	let paused = $derived(reducedMotion.current);
+	let searchButton = $state<HTMLButtonElement>();
+	let heading = $state<HTMLHeadingElement>();
 
 	const place = $derived(places.selected);
 	const forecast = $derived(weather.forecast);
-	const alerts = $derived(weather.alerts?.status === 'ok' ? weather.alerts.alerts : []);
+	const alerts = $derived(
+		(weather.alerts?.status === 'ok' ? weather.alerts.alerts : []).filter(
+			({ expires }) => expires === null || expires > now
+		)
+	);
 
 	/** The radar only covers Germany. The alerts tell whether the device's location lies there. */
 	const hasRadar = $derived(
@@ -83,6 +91,13 @@
 		};
 	});
 
+	/** Follows the chosen moment whenever the forecast is not confirmed by the weather service. */
+	const age = $derived(
+		forecast && (weather.saved || weather.error)
+			? `, ${describeAge(forecast.current.time, now, forecast.utcOffsetSeconds)}`
+			: ''
+	);
+
 	const today = $derived(forecast ? localDate(now, forecast.utcOffsetSeconds) : '');
 
 	onMount(() => {
@@ -99,19 +114,35 @@
 		};
 		const timer = setInterval(update, MINUTE);
 		document.addEventListener('visibilitychange', update);
+		window.addEventListener('online', update);
 		return () => {
 			clearInterval(timer);
 			document.removeEventListener('visibilitychange', update);
+			window.removeEventListener('online', update);
 			weather.cancel();
 		};
 	});
 
 	function select(next: Place) {
-		openDialog = null;
+		void closeDialog();
 		hours = 0;
 		now = Date.now();
 		places.select(next);
 		void weather.load(next);
+	}
+
+	async function closeDialog() {
+		openDialog = null;
+		await tick();
+		// The button that opened the dialog can be gone by now.
+		if (document.activeElement === document.body) searchButton?.focus();
+	}
+
+	async function retry(failed: Place) {
+		await weather.load(failed);
+		await tick();
+		// The button disappears while loading, so the focus moves to the result.
+		if (document.activeElement === document.body) heading?.focus();
 	}
 </script>
 
@@ -143,7 +174,12 @@
 						<Icon name="star" filled={places.selectedIsFavourite} />
 					</button>
 				{/if}
-				<button class="tool" aria-label="Ort suchen" onclick={() => (openDialog = 'search')}>
+				<button
+					class="tool"
+					aria-label="Ort suchen"
+					bind:this={searchButton}
+					onclick={() => (openDialog = 'search')}
+				>
 					<Icon name="search" />
 				</button>
 				<button
@@ -162,10 +198,21 @@
 				</button>
 			</header>
 
+			<!-- Always there, because screen readers only announce changes of an existing element. -->
+			<p class="visually-hidden" role="status">
+				{#if place && forecast && !weather.saved}
+					Wetter in {place.name} ist geladen
+				{:else if place && weather.loading}
+					Wetter wird geladen …
+				{/if}
+			</p>
+
 			<div class="now">
 				{#if moment && forecast && place}
-					<h1 class="visually-hidden">Wetter in {place.name}</h1>
-					<p class="when">{moment.label}</p>
+					<h1 class="visually-hidden" tabindex="-1" bind:this={heading}>
+						Wetter in {place.name}
+					</h1>
+					<p class="when">{moment.label}<span class="age">{age}</span></p>
 					<p class="temperature">{formatDegrees(moment.sample.temperature)}</p>
 					<p class="outlook">{moment.outlook}</p>
 					<p class="details">
@@ -188,17 +235,20 @@
 						</button>
 					{:else if weather.alerts?.status === 'unavailable'}
 						<p class="details">Amtliche Warnungen sind gerade nicht abrufbar.</p>
+					{:else if weather.saved && !weather.alerts}
+						<p class="details">Amtliche Warnungen werden abgerufen …</p>
 					{/if}
 					{#if weather.error}
 						<p class="details" role="status">
-							Stand {formatTime(forecast.current.time, forecast.utcOffsetSeconds)} Uhr. Die Aktualisierung
-							hat nicht geklappt.
+							{weather.error === 'network'
+								? 'Keine Verbindung. Du siehst die letzte Vorhersage.'
+								: 'Die Aktualisierung hat nicht geklappt. Du siehst die letzte Vorhersage.'}
 						</p>
 					{/if}
 				{:else if weather.error && place}
-					<h1 class="outlook">Kein Wetter für {place.name}</h1>
+					<h1 class="outlook" tabindex="-1" bind:this={heading}>Kein Wetter für {place.name}</h1>
 					<p class="details" role="alert">{ERROR_MESSAGES[weather.error]}</p>
-					<button class="action" onclick={() => weather.load(place)}>Noch einmal versuchen</button>
+					<button class="action" onclick={() => retry(place)}>Noch einmal versuchen</button>
 				{:else if ready && !place}
 					<h1 class="outlook">Welches Wetter interessiert dich?</h1>
 					<p class="details">Suche einen Ort oder verwende deinen Standort.</p>
@@ -207,7 +257,7 @@
 					</button>
 				{:else}
 					<h1 class="visually-hidden">Kochelmannwetter</h1>
-					<p class="when" role="status">{ready ? 'Wetter wird geladen …' : ''}</p>
+					<p class="when" aria-hidden="true">{ready ? 'Wetter wird geladen …' : ''}</p>
 					<noscript><p class="outlook">Diese Seite braucht JavaScript.</p></noscript>
 				{/if}
 			</div>
@@ -225,45 +275,48 @@
 
 	{#if forecast && place}
 		<div class="page-width overview">
-			<DayList days={forecast.daily} {today} />
+			<DayList days={forecast.daily.filter(({ date }) => date >= today)} {today} />
 			<Facts {forecast} {place} {today} {now} />
 		</div>
 	{/if}
 </main>
 
 <footer class="page-width">
-	Wetterdaten: <a href="https://open-meteo.com/">Open-Meteo</a> (CC BY 4.0). Warnungen:
-	<a href="https://www.dwd.de/">Deutscher Wetterdienst</a> über
-	<a href="https://brightsky.dev/">Bright Sky</a>. Deine IP-Adresse und der gerundete Ort gehen
-	direkt an diese Dienste.
+	<p>
+		Wetterdaten: <a href="https://open-meteo.com/">Open-Meteo</a> (CC BY 4.0). Warnungen:
+		<a href="https://www.dwd.de/">Deutscher Wetterdienst</a> über
+		<a href="https://brightsky.dev/">Bright Sky</a>. Deine IP-Adresse und der gerundete Ort gehen
+		direkt an diese Dienste.
+	</p>
+	<LegalLinks />
 </footer>
 
 {#if openDialog === 'search'}
-	<SearchDialog onselect={select} onclose={() => (openDialog = null)} />
+	<SearchDialog onselect={select} onclose={closeDialog} />
 {:else if openDialog === 'alerts' && forecast}
-	<AlertDialog
-		{alerts}
-		{now}
-		utcOffsetSeconds={forecast.utcOffsetSeconds}
-		onclose={() => (openDialog = null)}
-	/>
+	<AlertDialog {alerts} {now} utcOffsetSeconds={forecast.utcOffsetSeconds} onclose={closeDialog} />
 {:else if openDialog === 'radar' && forecast && place}
 	<RadarDialog
 		{place}
 		{now}
 		dark={theme.dark}
 		utcOffsetSeconds={forecast.utcOffsetSeconds}
-		onclose={() => (openDialog = null)}
+		onclose={closeDialog}
 	/>
 {/if}
 
 <style>
+	/* Keeps the footer below the screen, so that it does not jump when the forecast arrives. */
+	main {
+		min-height: 100svh;
+	}
+
 	.hero {
 		position: relative;
 		isolation: isolate;
-		height: clamp(640px, 100svh, 900px);
+		height: clamp(640px, 100svh, 1400px);
 		overflow: hidden;
-		background: linear-gradient(#22344c, #7d8ea3);
+		background: linear-gradient(#1f3a63, #6f8db3);
 		color: #fff;
 	}
 
@@ -283,40 +336,60 @@
 	}
 
 	.now {
-		padding-top: clamp(14px, 4.5vh, 52px);
-		text-shadow: 0 1px 24px #0006;
+		padding-top: clamp(14px, 5vh, 88px);
+		text-shadow: 0 1px 24px #0005;
 	}
 
 	.when {
 		margin: 0;
 		font-size: 17px;
-		font-weight: 600;
+		font-weight: 550;
 	}
 
+	.age {
+		font-weight: 400;
+	}
+
+	/* Large and light. The strokes stay as strong as those of the sentence below. */
 	.temperature {
-		margin: 0 0 0 -0.045em;
-		font-size: clamp(136px, 25vh, 232px);
-		font-stretch: 88%;
-		font-weight: 500;
-		line-height: 0.86;
-		letter-spacing: -0.055em;
+		margin: 0 0 0 -0.055em;
+		font-size: clamp(144px, 27vh, 340px);
+		font-weight: 300;
+		line-height: 0.94;
+		letter-spacing: -0.065em;
 	}
 
 	.outlook {
 		max-width: 15em;
-		margin: 18px 0 0;
-		font-size: clamp(25px, 3.2vw, 38px);
-		font-weight: 600;
+		margin: 14px 0 0;
+		font-size: clamp(26px, 1.4vw + 20px, 52px);
+		font-weight: 500;
 		line-height: 1.12;
-		letter-spacing: -0.02em;
+		letter-spacing: -0.03em;
 		text-wrap: balance;
 	}
 
 	.details {
 		max-width: 34em;
-		margin: 8px 0 0;
-		color: #fffffff0;
+		margin: 10px 0 0;
 		font-size: 17px;
+	}
+
+	@media (prefers-reduced-motion: no-preference) {
+		.now > :global(*) {
+			animation: rise 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+		}
+
+		.now > :global(:nth-child(n + 4)) {
+			animation-delay: 0.08s;
+		}
+
+		@keyframes rise {
+			from {
+				opacity: 0;
+				translate: 0 14px;
+			}
+		}
 	}
 
 	.alert,
@@ -348,22 +421,22 @@
 		display: grid;
 		grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
 		gap: clamp(32px, 6vw, 88px);
-		padding-block: 34px 28px;
+		padding-block: 48px 36px;
 	}
 
 	footer {
+		display: flex;
+		flex-wrap: wrap;
+		justify-content: space-between;
+		gap: 6px 48px;
 		padding-block: 16px 34px;
 		color: var(--text-soft);
 		font-size: 14px;
 	}
 
-	.visually-hidden {
-		position: absolute;
-		width: 1px;
-		height: 1px;
-		margin: -1px;
-		overflow: hidden;
-		clip-path: inset(50%);
+	footer p {
+		max-width: 52em;
+		margin: 0;
 	}
 
 	@media (max-width: 780px) {

@@ -9,6 +9,7 @@ Vector tiles of the base map below the rain radar. Terms verified on 2026-12-27.
 | Limits       | [no limits](https://openfreemap.org) on map views or requests; bulk downloads are restricted                                                          |
 | Credits      | OpenMapTiles and OpenStreetMap are required, OpenFreeMap is optional                                                                                  |
 | Privacy      | [no cookies](https://openfreemap.org); the IP address reaches the service and its CDN, Cloudflare. The visible map section can be told from the tiles |
+| Operator     | Hyperknot Software Kft., Hungary. [Logs](https://openfreemap.org/privacy/) are deleted after 7 days                                                   |
 | Availability | [no guarantee](https://openfreemap.org/tos/)                                                                                                          |
 | Data         | OpenStreetMap in the [OpenMapTiles schema](https://openmaptiles.org/schema/)                                                                          |
 

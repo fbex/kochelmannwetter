@@ -12,6 +12,8 @@ Main source for the forecast and place search. Verified on 2026-12-27.
 | Availability              | no guarantee                                                                                                                                                                                  |
 | Docs                      | [Forecast](https://open-meteo.com/en/docs), [Geocoding](https://open-meteo.com/en/docs/geocoding-api), [Terms](https://open-meteo.com/en/terms), [Pricing](https://open-meteo.com/en/pricing) |
 
+The app asks for 72 hours, so that a saved forecast still covers the next 24 hours after two days without a network.
+
 Requests with more than 10 weather variables or more than 2 weeks count as several calls. For example, 15 variables over 2 weeks count as 1.5.
 
 ## Forecast
@@ -24,7 +26,7 @@ Requests with more than 10 weather variables or more than 2 weeks count as sever
 | `timezone`                            | `auto`                | times in the place's local time |
 | `forecast_days`                       | `10`                  | 0 to 16 are possible            |
 | `current`                             | see below             | current conditions              |
-| `hourly`, `forecast_hours`            | see below, `30`       | hourly values                   |
+| `hourly`, `forecast_hours`            | see below, `72`       | hourly values                   |
 | `daily`                               | see below             | daily values                    |
 | `minutely_15`, `forecast_minutely_15` | `precipitation`, `12` | rain in the next three hours    |
 

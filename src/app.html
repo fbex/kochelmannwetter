@@ -10,6 +10,18 @@
 				const theme = JSON.parse(localStorage.getItem('kochelmannwetter:theme'));
 				if (theme === 'light' || theme === 'dark') document.documentElement.dataset.theme = theme;
 			} catch {}
+			// Connects to the forecast service while the app is still loading. Only with a stored
+			// place: without one, nothing may be sent before the user has chosen something.
+			// The legal pages show no weather, so they connect to nobody.
+			try {
+				if (location.pathname === '/' && localStorage.getItem('kochelmannwetter:selected')) {
+					const link = document.createElement('link');
+					link.rel = 'preconnect';
+					link.crossOrigin = 'anonymous';
+					link.href = '%weather.origin%';
+					document.head.append(link);
+				}
+			} catch {}
 		</script>
 		%sveltekit.head%
 	</head>

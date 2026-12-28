@@ -61,6 +61,7 @@ test('says how long it stays dry and loads the map only when opened', async ({ p
 
 	await page.keyboard.press('Escape');
 	await expect(dialogOf(page)).toBeHidden();
+	await expect(button).toBeFocused();
 });
 
 test('travels through the images with the keyboard', async ({ page }) => {
@@ -111,6 +112,23 @@ test('never looks dry when the radar is unavailable', async ({ page }) => {
 	await page.route('https://api.brightsky.dev/radar?**', (route) => route.fulfill({ json: radar }));
 	await page.getByRole('button', { name: 'Noch einmal versuchen' }).click();
 	await expect(sliderOf(page)).toBeVisible();
+});
+
+test('says so without a network and loads as soon as it is back', async ({ page, context }) => {
+	await open(page);
+	await expect(page.getByRole('button', { name: 'Regenradar' })).toBeVisible();
+	await context.setOffline(true);
+	await page.route('https://api.brightsky.dev/radar?**', (route) => route.abort());
+	await page.getByRole('button', { name: 'Regenradar' }).click();
+	await expect(dialogOf(page).getByRole('heading')).toHaveText(
+		'Das Radar ist gerade nicht abrufbar'
+	);
+	await expect(dialogOf(page)).toContainText('Die Karte lässt sich gerade nicht anzeigen.');
+
+	await page.route('https://api.brightsky.dev/radar?**', (route) => route.fulfill({ json: radar }));
+	await context.setOffline(false);
+	await expect(sliderOf(page)).toBeVisible();
+	await expect(page.getByRole('region', { name: 'Karte um Celle' })).toBeVisible();
 });
 
 test('says so when the images are old', async ({ page }) => {

@@ -65,8 +65,12 @@ const moment = (time: number, now: number, utcOffsetSeconds: number) => {
 	const day = formatDay(localDate(time, utcOffsetSeconds), localDate(now, utcOffsetSeconds));
 	const clock = `${formatTime(time, utcOffsetSeconds)} Uhr`;
 	if (day === 'Heute') return clock;
-	return `${day === 'Morgen' ? 'morgen' : day}, ${clock}`;
+	return `${day === 'Morgen' || day === 'Gestern' ? day.toLowerCase() : day}, ${clock}`;
 };
+
+/** Age of the values, for example "Stand 10:45 Uhr" or "Stand gestern, 10:45 Uhr". */
+export const describeAge = (time: number, now: number, utcOffsetSeconds: number): string =>
+	`Stand ${moment(time, now, utcOffsetSeconds)}`;
 
 /** For example "ab morgen, 03:00 Uhr" or "bis 18:00 Uhr". */
 export function describeAlertPeriod(

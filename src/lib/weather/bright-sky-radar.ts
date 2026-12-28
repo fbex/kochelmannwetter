@@ -10,6 +10,8 @@ const LOOK_BACK = 60 * MINUTE;
 const LOOK_AHEAD = 120 * MINUTE;
 /** Metres to each side of the place. */
 const DISTANCE = 250_000;
+/** The images are much larger than a forecast and take their time on a weak connection. */
+const TIMEOUT = 30_000;
 
 interface RadarResponse {
 	radar: {
@@ -47,7 +49,7 @@ export async function fetchRadar(
 	}).toString();
 
 	try {
-		const response = await request(url, fetch, signal);
+		const response = await request(url, fetch, signal, TIMEOUT);
 		if (response.status === 400 && (await response.text()).includes('outside the radar')) {
 			return { status: 'not-covered' };
 		}

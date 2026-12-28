@@ -1,10 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import forecastResponse from './fixtures/forecast-munich.json';
 import { toForecast } from './open-meteo.ts';
-import { nextChange, sampleAt } from './timeline.ts';
+import { coversTimeline, nextChange, sampleAt } from './timeline.ts';
 
 const forecast = toForecast(forecastResponse);
 const at = (time: string) => Date.parse(`${time}+01:00`);
+
+describe('coversTimeline', () => {
+	it('needs values for the next 24 hours', () => {
+		expect(coversTimeline(forecast, at('2026-12-27T21:00'))).toBe(true);
+		expect(coversTimeline(forecast, at('2026-12-27T21:01'))).toBe(false);
+	});
+});
 
 describe('sampleAt', () => {
 	it('interpolates between hours', () => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { daylightKind, sunPosition } from './sun.ts';
+import { daylightKind, moonPhase, sunPosition } from './sun.ts';
 
 describe('sunPosition', () => {
 	it.each([
@@ -28,5 +28,15 @@ describe('daylightKind', () => {
 		['Munich in winter', winter, 48.14, 'normal']
 	])('%s', (_, time, latitude, expected) => {
 		expect(daylightKind(time, latitude)).toBe(expected);
+	});
+});
+
+describe('moonPhase', () => {
+	it.each([
+		['full moon', '2025-01-13T22:27:00Z', 0.5],
+		['first quarter', '2025-01-06T23:56:00Z', 0.25],
+		['full moon', '2026-01-03T10:03:00Z', 0.5]
+	])('knows the %s of %s', (_, time, phase) => {
+		expect(Math.abs(moonPhase(Date.parse(time)) - phase)).toBeLessThan(0.03);
 	});
 });

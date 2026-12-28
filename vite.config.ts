@@ -10,6 +10,8 @@ export default defineConfig({
 				runes: ({ filename }) =>
 					filename.split(/[/\\]/).includes('node_modules') ? undefined : true
 			},
+			// Styles inside the page save a round trip before the first paint.
+			inlineStyleThreshold: 20_000,
 			// Version 1 has no backend, so only static files are deployed.
 			adapter: adapter({ worker: false })
 		})

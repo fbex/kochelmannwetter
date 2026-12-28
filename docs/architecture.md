@@ -11,6 +11,7 @@ flowchart LR
   subgraph Browser
     UI[User interface] <--> A[Weather adapter]
     UI <--> S[(Local storage)]
+    SW[Service worker<br>copy of the app] --> UI
   end
   A <--> OM[Open-Meteo<br>forecast, place search]
   A <--> BS[Bright Sky<br>alerts, radar]
@@ -19,18 +20,22 @@ flowchart LR
 
 - **User interface:** only knows the app's own data model, never an API response. All visible text is German.
 - **Weather adapter:** calls the APIs and translates their responses into the app's data model. API addresses, field names and weather codes appear only here.
-- **Local storage:** favourites, last selected place and theme.
+- **Local storage:** favourites, last selected place, theme and the last forecast of up to 12 places.
+- **Service worker:** keeps a copy of the app's own files, so that it starts without a network. It ignores the weather services.
 
 ## Structure
 
 | Path                        | Purpose                                                                         |
 | --------------------------- | ------------------------------------------------------------------------------- |
-| `src/routes/+page.svelte`   | The only page. Connects state, sky and components                               |
+| `src/routes/+page.svelte`   | The app. Connects state, sky and components                                     |
+| `src/routes/(legal)/`       | Impressum and privacy policy, plain documents without JavaScript                |
+| `src/env.ts`                | Build variables: the operator's name, address and contact                       |
 | `src/lib/weather/`          | Weather adapter, data model and calculations without browser objects            |
 | `src/lib/weather/fixtures/` | Recorded API responses for the tests                                            |
-| `src/lib/sky/`              | Rendered sky: WebGL renderer, two shaders and the mapping from weather to scene |
+| `src/lib/sky/`              | Rendered sky: WebGL renderer, its shaders and the mapping from weather to scene |
 | `src/lib/radar/`            | Map of the radar: MapLibre, map style, precipitation layer and colour scale     |
 | `src/lib/state/`            | Reactive state: places, weather, theme and access to local storage              |
+| `src/service-worker/`       | Offline copy of the app. Has its own TypeScript settings, because it is no page |
 | `src/lib/format/`           | German number formats, times and descriptions                                   |
 | `src/lib/components/`       | Svelte components                                                               |
 
@@ -47,7 +52,10 @@ flowchart LR
 ```
 
 - The slider on the temperature curve only changes the chosen moment. Text and sky follow from it.
-- The renderer draws clouds at a low resolution and rain, snow and grading on top at full resolution. It lowers the cloud resolution on slow devices.
+- The sky is drawn in passes, see [Drawing the sky](#drawing-the-sky). On slow devices, the resolution goes down step by step, first that of the clouds, then that of the display. A median decides, so that a few long frames while the page loads change nothing. A paused sky is drawn at its best quality. Devices without a graphics card get a still image that follows the weather.
+- Clouds are drawn 30 times per second, rain and snow at most 60 times. Clouds drift too slowly to show a difference, and displays with 120 Hz would otherwise cost battery for nothing.
+- The shaders compile in the background, so that text and controls do not wait for them. Until the first image is drawn, and whenever the browser takes the graphics context away, the CSS gradient is visible.
+- The lens pass darkens the sky behind the text. Text over the sky needs a contrast of 4.5:1, large text and icons 3:1. The hardest case is a partly cloudy sky at noon in light mode.
 - It stops when the sky is out of view, the tab is hidden or the user pauses it. With reduced motion enabled in the system, it starts paused.
 - Without WebGL 2, a gradient replaces the sky and everything else keeps working.
 - The sun position is calculated in the app, because sunrise and sunset times have no meaning during polar day and polar night.
@@ -68,6 +76,32 @@ flowchart LR
 - The precipitation at the place forms the horizon of the map, as the temperature curve does for the sky. Map, timeline and legend share one colour scale, `src/lib/radar/scale.ts`.
 - `src/lib/radar/map.ts` is the entry point to everything that needs MapLibre. Always import it dynamically.
 
+## Fast start
+
+- The styles are part of the page (`inlineStyleThreshold`), which saves a round trip before the first paint.
+- If a place is stored, a script in `src/app.html` connects to the forecast service while the app is still loading. `src/hooks.server.ts` inserts the address during the build, so that it stays in the adapter.
+- The font is not preloaded on purpose. It competes with the code on slow connections, and in a measurement on 2026-12-27 the weather appeared about 0.3 seconds later with it.
+
+## Drawing the sky
+
+The sky has to look sharp on displays with a high pixel density, up to 5K, without wasting battery.
+
+| Pass         | Size                           | Task                                                                                 |
+| ------------ | ------------------------------ | ------------------------------------------------------------------------------------ |
+| `noise`      | 96³, once                      | Fills a 3D texture with cloud shapes                                                 |
+| `atmosphere` | 192 pixels wide                | Calculates how air scatters sunlight. Runs only when the sun moves                   |
+| `clouds`     | A third of the next pass       | Marches through the cloud layer with light and shadow                                |
+| `accumulate` | Display, at most 7 megapixels  | Collects the clouds of the last frames into a sharp image                            |
+| `lens`       | Display, at most 15 megapixels | Draws sun, moon, stars, rain, snow and grading at the full resolution of the display |
+
+- Clouds are the expensive part. Each frame calculates only a ninth of their pixels. The accumulate pass moves the earlier ones along with the wind, so nothing smears.
+- While the weather changes, for example when someone drags the time slider, earlier pixels no longer fit. Until it settles, each frame is enlarged smoothly and blended as a whole. The clouds are softer for that moment, but show no coarse pixels. A paused sky has only one frame to show at first, so thin clouds can look slightly grainy there.
+- The sun is added after the sky behind the text has been darkened. Its glare fades out from the edge of the disc, because a hard edge between extreme brightness and the sky cannot be drawn smoothly.
+- Brightness beyond white has to survive until the last pass, so the textures use 16-bit floats. Browsers that cannot draw into them show the CSS gradient.
+- On displays with a wide colour range (P3), the canvas uses it.
+- The moon shows its true phase. Its position, and that of the sun from left to right, are chosen for the picture.
+- `common.glsl` is put in front of every shader that looks at the sky. Camera, sun and air are the same in all passes.
+
 ## Adapter rules
 
 1. It uses `fetch` only and no browser objects such as `window` or `localStorage`, so that it can later run on a server unchanged.
@@ -76,7 +110,39 @@ flowchart LR
 4. The same goes for the radar: missing or old images must never look like dry weather.
 5. Tests run against recorded responses, not against the live APIs.
 
+## Offline use
+
+| Situation                              | What the app does                                                                                                    |
+| -------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| Start with a saved forecast            | Shows it at once with its time ("Stand 16:45 Uhr") and loads the current one                                         |
+| No network                             | Keeps the saved forecast and its time and says that there is no connection                                           |
+| Saved forecast older than about 2 days | Shows the error message, because the forecast no longer covers the next 24 hours                                     |
+| Alerts                                 | Are never saved. Until the service answers, the app says that they are being loaded, later that they are unavailable |
+| Network is back                        | Loads immediately                                                                                                    |
+
+- The forecast is saved in the app's own data model, not as an API response in the service worker. This way its age is known, and the service worker does not need to know the weather services.
+- Forecasts are saved under the id of their place, without coordinates. The forecast for "Mein Standort" is deleted as soon as another place or a new position is chosen.
+- When the `Forecast` type changes, raise the number in the key in `src/lib/state/forecasts.ts`. Otherwise the app would misread old data.
+- The service worker stores only the start page and the files that it names. The map of the radar is not among them: it is larger than the rest of the app and useless without a network.
+- The radar needs a network and says so. It tries again as soon as the network is back.
+- All other pages always come from the network, because the host can put a bot check in front of them.
+- Requests to the weather services end after 10 seconds, those for the much larger radar images after 30. A weak connection then counts as none.
+
+### How a new version arrives
+
+1. The start page always comes from the network first. The copy is only used if there is no answer within 4 seconds, so a visit after a deployment shows the new version.
+2. Every start looks for a new service worker. It downloads the new copy, takes over immediately and deletes the old one.
+3. An installed app can stay open for days. SvelteKit looks for a new version when the app comes to the front, and the app reloads as soon as it is in the background again.
+
+The service worker only runs in a production build, so use `npm run build` and `npm run preview` to try it.
+
+The app icons in `static/icons/` are rendered from `src/lib/assets/app-icon.svg`: 192 and 512 pixels with round corners, and full-bleed for Android (maskable, 512) and iOS (180).
+
 ## Decisions
+
+### Own service worker instead of a plugin
+
+SvelteKit builds and registers `src/service-worker/` and provides the list of files. What is left is short, and a plugin such as Vite PWA would add a dependency for it.
 
 ### No backend in version 1
 
@@ -121,6 +187,10 @@ Reconsider this as soon as an API requires a secret key or a proxy, push alerts 
 - Vitest requires 90 % line coverage for the weather adapter, the formats and the mapping from weather to sky. This code needs no browser and is cheap to test.
 - Components, state and the renderer have no minimum. The browser tests cover them by what a user can do. Merging both kinds of coverage would need code of our own and says little about the quality of the tests.
 
+### Browser tests with reduced motion
+
+CI has no graphics card, so the moving sky took up the whole processor and tests ran into their time limit. They now run with reduced motion, which draws the sky only when something changes. One test covers the moving sky.
+
 ### Old page
 
 The new app replaces the old joke page. Its last version, including the retro theme, is commit [`39bbb5b`](https://github.com/fbex/kochelmannwetter/tree/39bbb5b) and serves as the template for the later retro theme.
@@ -128,8 +198,14 @@ The new app replaces the old joke page. Its last version, including the retro th
 ## Privacy
 
 - The location is requested only after a click and is rounded before any request.
+- Without a stored place, the app does not connect to any weather service on its own.
 - The IP address and rounded coordinates are sent to Open-Meteo and Bright Sky. The footer says so.
 - Opening the radar also sends the IP address to OpenFreeMap. The requested tiles reveal the visible map section. The radar says so.
 - Bright Sky is only asked for places in Germany or when the country is unknown.
 - Fonts are served by the app itself.
-- No tracking, no cookies, no accounts.
+- Saved forecasts stay on the device and contain no coordinates.
+- No tracking, no accounts. The only cookie comes from Cloudflare's [bot check](deployment.md#bot-check) in front of the legal pages.
+
+The page `/datenschutz` tells users the same in German. It describes what the code does, so change it in the same pull request whenever the app stores or sends something new, uses another service or moves to another host. What it says about the services comes from their own policies, read on 2026-12-27: [Cloudflare](https://www.cloudflare.com/privacypolicy/), [Open-Meteo](https://open-meteo.com/en/terms), [Bright Sky](https://brightsky.dev/privacy/), [OpenFreeMap](https://openfreemap.org/privacy/).
+
+The operator's name, address and contact are [build variables](deployment.md#operator-details) and never part of the repository. If one is missing, the page says so instead of looking complete.

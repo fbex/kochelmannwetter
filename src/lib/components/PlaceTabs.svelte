@@ -37,11 +37,19 @@
 	}
 
 	button {
+		position: relative;
 		flex: none;
 		min-height: 44px;
-		color: #ffffffd0;
+		color: #fff;
 		font-weight: 500;
 		white-space: nowrap;
+	}
+
+	/* Fills the gaps, so that short names are wide enough for a finger. */
+	button::before {
+		content: '';
+		position: absolute;
+		inset: 0 -11px;
 	}
 
 	button:focus-visible {
@@ -49,7 +57,6 @@
 	}
 
 	button[aria-pressed='true'] {
-		color: #fff;
 		font-weight: 700;
 	}
 

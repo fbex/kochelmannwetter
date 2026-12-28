@@ -4,31 +4,31 @@ import type { Place } from '../weather/types.ts';
 
 const TILES_URL = 'https://tiles.openfreemap.org/planet';
 
-const FONT = 'Instrument Sans Variable';
+const FONT = 'Mona Sans Variable';
 
 const COLOURS = {
 	light: {
-		land: '#f1f1ec',
-		wood: '#e7eae1',
-		city: '#e6e5df',
-		water: '#d2dbe0',
-		road: '#dcdcd5',
-		state: '#b3b6ba',
-		country: '#8b9098',
-		town: '#3c4149',
-		village: '#6a6f77',
-		ink: '#14171c'
+		land: '#f1f2f3',
+		wood: '#e8ecea',
+		city: '#e5e7ea',
+		water: '#cfdae4',
+		road: '#dcdfe3',
+		state: '#adb3bc',
+		country: '#868d98',
+		town: '#363c46',
+		village: '#59606b',
+		ink: '#10141b'
 	},
 	dark: {
-		land: '#13161c',
-		wood: '#141a1e',
-		city: '#1b1f27',
-		water: '#080a0e',
-		road: '#232831',
-		state: '#3a414d',
-		country: '#5d6573',
-		town: '#d3d6da',
-		village: '#959ba5',
+		land: '#12151c',
+		wood: '#13191d',
+		city: '#1a1e27',
+		water: '#07090d',
+		road: '#232833',
+		state: '#3b424f',
+		country: '#5d6575',
+		town: '#d3d6db',
+		village: '#9fa6b2',
 		ink: '#ffffff'
 	}
 };
@@ -161,7 +161,7 @@ export function mapStyle(place: Place, dark: boolean): StyleSpecification {
 				],
 				layout: {
 					...label,
-					'text-font': ['Semibold', FONT],
+					'text-font': ['Medium', FONT],
 					'text-size': [
 						'interpolate',
 						['linear'],
@@ -192,7 +192,7 @@ export function mapStyle(place: Place, dark: boolean): StyleSpecification {
 				source: 'place',
 				layout: {
 					'text-field': ['get', 'name'],
-					'text-font': ['Bold', FONT],
+					'text-font': ['Semibold', FONT],
 					'text-size': 16,
 					'text-anchor': 'bottom',
 					'text-offset': [0, -0.8]

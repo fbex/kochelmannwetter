@@ -28,18 +28,20 @@
 	} = $props();
 
 	const MINUTE = 60_000;
-	const HEIGHT = 158;
+	const HEIGHT = 160;
 	const GROUND = 112;
 	const PEAK = 74;
-	const KNOB_RADIUS = 14;
-	const LABEL_WIDTH = 58;
-	const LABEL_HEIGHT = 26;
+	const KNOB_RADIUS = 15;
+	const LABEL_WIDTH = 64;
+	const LABEL_HEIGHT = 30;
 	const GRIP_WIDTH = 44;
 
 	const id = $props.id();
 
 	let width = $state(0);
-	const padding = $derived(Math.max(24, (width - 1180) / 2 + Math.max(20, width * 0.04)));
+	/** The timeline is as wide as the text, see --page-width in app.css. */
+	const pageWidth = $derived(Math.min(Math.max(1180, width * 0.6), 1560));
+	const padding = $derived(Math.max(24, (width - pageWidth) / 2 + Math.max(20, width * 0.04)));
 	const first = $derived(frames[0].time);
 	const last = $derived(frames[frames.length - 1].time);
 	const share = $derived((moment: number) => (moment - first) / Math.max(last - first, 1));
@@ -107,7 +109,8 @@
 			</defs>
 			<path class="ground" d="{line}V{HEIGHT + 2}H-2z" />
 			<path d="{line}V{GROUND}H-2z" fill="url(#{id}-rates)" />
-			<path class="line" d={line} />
+			<path class="line" d={line} stroke="var(--cloud)" />
+			<path class="line" d={line} stroke="url(#{id}-rates)" />
 			{#if now > first && now < last}
 				<path class="now" d="M{x(now)} {GROUND + 5}v7" />
 			{/if}
@@ -117,7 +120,7 @@
 			<g transform="translate({x(time)} {knobY})">
 				<path class="pointer" d="M0 -26V0" />
 				<circle class="knob" r={KNOB_RADIUS} />
-				<path class="arrows" d="M-4 -4l-4 4 4 4M4 -4l4 4-4 4" />
+				<path class="arrows" d="M-3.5 -3.5L-7 0l3.5 3.5M3.5 -3.5L7 0l-3.5 3.5" />
 				<rect
 					class="label"
 					x={labelX - LABEL_WIDTH / 2}
@@ -181,8 +184,7 @@
 
 	.line {
 		fill: none;
-		stroke: var(--text);
-		stroke-width: 2;
+		stroke-width: 3.5;
 		stroke-linejoin: round;
 	}
 
@@ -193,9 +195,8 @@
 	}
 
 	text {
-		font-size: 15px;
-		font-weight: 600;
-		font-variant-numeric: tabular-nums;
+		font-size: 14px;
+		font-weight: 450;
 		text-anchor: middle;
 	}
 
@@ -208,31 +209,34 @@
 		stroke-width: 1.5;
 	}
 
-	.knob,
-	.label {
-		fill: var(--text);
+	.knob {
+		fill: #fff;
+		filter: drop-shadow(0 2px 6px #0006);
 	}
 
-	.knob {
-		stroke: var(--background);
-		stroke-width: 2;
+	.label {
+		fill: #fff;
+		filter: drop-shadow(0 2px 10px #0004);
 	}
 
 	.arrows {
 		fill: none;
-		stroke: var(--background);
-		stroke-width: 2;
+		stroke: #10141b;
+		stroke-width: 1.8;
 		stroke-linecap: round;
 		stroke-linejoin: round;
 	}
 
 	.label-text {
-		fill: var(--background);
+		fill: #10141b;
+		font-size: 15px;
+		font-weight: 550;
 		dominant-baseline: central;
 	}
 
+	/* The knob is white in both modes, so the ring is the dark blue of the light mode. */
 	input:focus-visible + svg .knob {
-		stroke: var(--rain);
+		stroke: #1763c6;
 		stroke-width: 4;
 	}
 </style>

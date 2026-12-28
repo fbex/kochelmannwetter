@@ -47,6 +47,8 @@
 	let chosen = $state<number | null>(null);
 	let playing = $state(false);
 	let map = $state.raw<RadarMap | null>(null);
+	/** Counts the attempts to load the map. */
+	let attempt = $state(0);
 	let mapFailed = $state(false);
 	let basemapFailed = $state(false);
 
@@ -78,13 +80,27 @@
 		const timer = setInterval(() => {
 			if (!document.hidden) images.refresh();
 		}, MINUTE);
+		window.addEventListener('online', retry);
 		return () => {
 			clearInterval(timer);
+			window.removeEventListener('online', retry);
 			images.cancel();
 		};
 	});
 
-	const openModal: Attachment<HTMLDialogElement> = (dialog) => dialog.showModal();
+	function retry() {
+		void images.load();
+		if (mapFailed) attempt++;
+	}
+
+	const openModal: Attachment<HTMLDialogElement> = (dialog) => {
+		const opener = document.activeElement;
+		dialog.showModal();
+		// The browser returns the focus only if the dialog is closed, not if it is removed.
+		return () => {
+			if (opener instanceof HTMLElement) opener.focus();
+		};
+	};
 
 	const drawMap: Attachment<HTMLElement> = (container) => {
 		const options = { container, place, dark, label: `Karte um ${place.name}` };
@@ -142,7 +158,9 @@
 </script>
 
 <dialog aria-label="Regenradar für {place.name}" {@attach openModal} {onclose}>
-	<div class="map" {@attach drawMap}></div>
+	{#key attempt}
+		<div class="map" {@attach drawMap}></div>
+	{/key}
 
 	<header class="page-width">
 		<div class="statement">
@@ -151,10 +169,10 @@
 				<p>{details}</p>
 			{:else if images.result?.status === 'unavailable'}
 				<p>Ob es regnet, lässt sich deshalb hier nicht sagen.</p>
-				<button class="retry" onclick={() => images.load()}>Noch einmal versuchen</button>
+				<button class="retry" onclick={retry}>Noch einmal versuchen</button>
 			{/if}
 			{#if mapFailed}
-				<p>Dein Browser kann die Karte nicht anzeigen.</p>
+				<p>Die Karte lässt sich gerade nicht anzeigen.</p>
 			{:else if basemapFailed}
 				<p>Die Landkarte lädt nicht vollständig.</p>
 			{/if}
@@ -306,17 +324,16 @@
 	h2 {
 		max-width: 15em;
 		margin: 0;
-		font-size: clamp(25px, 3.2vw, 38px);
-		font-weight: 600;
+		font-size: clamp(26px, 1.4vw + 20px, 52px);
+		font-weight: 500;
 		line-height: 1.12;
-		letter-spacing: -0.02em;
+		letter-spacing: -0.03em;
 		text-wrap: balance;
 	}
 
 	p {
 		margin: 6px 0 0;
 		font-size: 17px;
-		font-variant-numeric: tabular-nums;
 	}
 
 	.retry {

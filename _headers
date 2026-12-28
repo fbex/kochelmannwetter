@@ -1,0 +1,5 @@
+# The legal pages show a private address. This also covers the JSON files that SvelteKit writes next to them.
+/impressum*
+  X-Robots-Tag: noindex
+/datenschutz*
+  X-Robots-Tag: noindex
