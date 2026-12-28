@@ -210,7 +210,9 @@ void main() {
 	scrim *= 1. - .85 * smoothstep(-.1, -.2, uSunHeight);
 	// They take on the colour of the clear sky, otherwise white clouds would look dirty.
 	vec3 zenith = textureLod(uAtmosphere, vec2(.5, .98), 0.).rgb;
-	float dimmed = 1. / (1. + min(luminance(color), 2.5) * scrim * 8.);
+	// Only the disc of the sun stays as bright as it is.
+	float light = luminance(color);
+	float dimmed = 1. / (1. + light * (1. - smoothstep(10., 20., light)) * scrim * 8.);
 	color *= dimmed * mix(vec3(1.), zenith / max(luminance(zenith), .0001), (1. - dimmed) * .42);
 	color *= mix(1., .8, uDark);
 
