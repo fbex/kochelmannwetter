@@ -75,7 +75,7 @@
 	);
 
 	const labels = $derived(
-		hourMarks(start, forecast.utcOffsetSeconds, width)
+		hourMarks(start, forecast.timeZone, width)
 			.map(({ time, position, label: hour }) => ({
 				x: x(position),
 				hour,

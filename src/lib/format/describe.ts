@@ -39,11 +39,11 @@ export function describeOutlook(
 	condition: Condition,
 	isDay: boolean,
 	change: NextChange | null,
-	utcOffsetSeconds: number
+	timeZone: string
 ): string {
 	const now = describeCondition(condition, isDay);
 	if (!change) return `${now}.`;
-	const hour = `gegen ${nearestHour(change.time, utcOffsetSeconds)} Uhr`;
+	const hour = `gegen ${nearestHour(change.time, timeZone)} Uhr`;
 	if (change.kind === 'dry') return `${now}, ${hour} trocken.`;
 	return `${now}, ${change.kind === 'snow' ? 'Schnee' : 'Regen'} ${hour}.`;
 }
@@ -51,9 +51,9 @@ export function describeOutlook(
 /** The radar cannot tell rain from snow, so its texts speak of precipitation. */
 export function describeRadarOutlook(
 	{ wet, until, complete }: RadarOutlook,
-	utcOffsetSeconds: number
+	timeZone: string
 ): string {
-	const clock = `${formatTime(until, utcOffsetSeconds)} Uhr`;
+	const clock = `${formatTime(until, timeZone)} Uhr`;
 	if (complete)
 		return wet ? `Niederschlag bis mindestens ${clock}` : `Trocken bis mindestens ${clock}`;
 	return wet ? `Niederschlag bis etwa ${clock}` : `Trocken bis etwa ${clock}`;
@@ -91,25 +91,25 @@ const POLLEN_KINDS: Record<PollenKind, string> = {
 export const describePollen = ({ kind, level }: Pollen): string =>
 	`${POLLEN_KINDS[kind]}, ${level === 'high' ? 'hoch' : 'mäßig'}`;
 
-const moment = (time: number, now: number, utcOffsetSeconds: number) => {
-	const day = formatDay(localDate(time, utcOffsetSeconds), localDate(now, utcOffsetSeconds));
-	const clock = `${formatTime(time, utcOffsetSeconds)} Uhr`;
+const moment = (time: number, now: number, timeZone: string) => {
+	const day = formatDay(localDate(time, timeZone), localDate(now, timeZone));
+	const clock = `${formatTime(time, timeZone)} Uhr`;
 	if (day === 'Heute') return clock;
 	return `${day === 'Morgen' || day === 'Gestern' ? day.toLowerCase() : day}, ${clock}`;
 };
 
 /** Age of the values, for example "Stand 10:45 Uhr" or "Stand gestern, 10:45 Uhr". */
-export const describeAge = (time: number, now: number, utcOffsetSeconds: number): string =>
-	`Stand ${moment(time, now, utcOffsetSeconds)}`;
+export const describeAge = (time: number, now: number, timeZone: string): string =>
+	`Stand ${moment(time, now, timeZone)}`;
 
 /** For example "ab morgen, 03:00 Uhr" or "bis 18:00 Uhr". */
 export function describeAlertPeriod(
 	alert: Pick<WeatherAlert, 'onset' | 'expires'>,
 	now: number,
-	utcOffsetSeconds: number
+	timeZone: string
 ): string {
-	if (alert.onset > now) return `ab ${moment(alert.onset, now, utcOffsetSeconds)}`;
-	if (alert.expires !== null) return `bis ${moment(alert.expires, now, utcOffsetSeconds)}`;
+	if (alert.onset > now) return `ab ${moment(alert.onset, now, timeZone)}`;
+	if (alert.expires !== null) return `bis ${moment(alert.expires, now, timeZone)}`;
 	return 'bis auf Weiteres';
 }
 

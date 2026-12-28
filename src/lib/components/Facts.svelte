@@ -33,9 +33,9 @@
 	const daylight = $derived(daylightKind(now, place.latitude));
 	/** Wind and humidity are measured, not forecast, so old values name their time. */
 	const age = $derived(
-		now - current.time > HOUR ? describeAge(current.time, now, forecast.utcOffsetSeconds) : ''
+		now - current.time > HOUR ? describeAge(current.time, now, forecast.timeZone) : ''
 	);
-	const time = $derived((instant: number) => formatTime(instant, forecast.utcOffsetSeconds));
+	const time = $derived((instant: number) => formatTime(instant, forecast.timeZone));
 
 	/** Position of the sun on its arc, null while it is below the horizon. */
 	const sun = $derived.by(() => {

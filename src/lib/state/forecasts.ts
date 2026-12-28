@@ -6,7 +6,10 @@ import { coversTimeline } from '../weather/timeline.ts';
 import type { Forecast, Place } from '../weather/types.ts';
 import { load, save } from './storage.ts';
 
-/** Raise the number when the Forecast type changes, so that old data is not misread. */
+/**
+ * Raise the number when the Forecast type changes, so that old data is not misread. Data from before
+ * the time zone fails the check below instead and is replaced by the next forecast.
+ */
 const KEY = 'forecasts-1';
 const MAX_PLACES = 12;
 
@@ -20,9 +23,10 @@ const isSavedList = (value: unknown): value is SavedForecast[] =>
 	value.every(
 		(entry: Partial<SavedForecast> | null) =>
 			typeof entry?.placeId === 'string' &&
-			Number.isFinite(entry.forecast?.current?.time) &&
-			Array.isArray(entry.forecast?.hourly) &&
-			Array.isArray(entry.forecast?.daily)
+			typeof entry.forecast?.timeZone === 'string' &&
+			Number.isFinite(entry.forecast.current?.time) &&
+			Array.isArray(entry.forecast.hourly) &&
+			Array.isArray(entry.forecast.daily)
 	);
 
 /** The id is enough to find the place again, so no coordinates are stored. */

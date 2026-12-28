@@ -71,7 +71,7 @@ flowchart TD
 `src/lib/weather/types.ts` defines everything the user interface knows about the weather.
 
 - **Fixed units:** °C, km/h and mm/h. Shares such as humidity and cloud cover range from 0 to 1.
-- **Moments are Unix timestamps in milliseconds.** The forecast carries the time difference of the place to UTC, and `src/lib/format/format.ts` turns a moment into local time only for display. The time zone of the device plays no role: someone in Berlin who looks up Tokyo reads Tokyo's time.
+- **Moments are Unix timestamps in milliseconds.** The forecast carries the name of the time zone of the place, and `src/lib/format/format.ts` turns a moment into local time only for display. A name such as `Europe/Berlin` instead of a fixed difference to UTC keeps times right when the clocks change within the forecast. The time zone of the device plays no role: someone in Berlin who looks up Tokyo reads Tokyo's time.
 - **Fourteen conditions** such as `light-rain` replace the numeric weather codes. Texts, icons and sky are derived from them.
 - **Precipitation is a rate** for the step that ends at its time, not a sum. Values with different step lengths can then be compared.
 
@@ -359,7 +359,7 @@ Messengers and social networks show a preview of a shared link. They read the de
 
 ## Known limits
 
-- **Change to or from summer time:** the app uses one time difference for the whole forecast. While a clock change lies within the forecast, times after it can be off by an hour.
+- **Days around a clock change:** Open-Meteo keeps one time difference for the whole forecast. After a clock change within the forecast, its days start an hour early or late, which can slightly shift highs and lows. All times are right.
 - **Alerts and radar** exist for Germany only.
 - **Pollen** exists for Europe only and lacks hazel, ash and rye.
 - **The own location has no place name**, because no service in use offers one for coordinates.

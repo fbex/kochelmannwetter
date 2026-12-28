@@ -90,13 +90,13 @@
 	/** Everything the page says about the chosen moment. */
 	const moment = $derived.by(() => {
 		if (!forecast || !place) return null;
-		const offset = forecast.utcOffsetSeconds;
+		const { timeZone } = forecast;
 		// Later moments snap to quarter hours, so that they read as round times.
 		const time = hours === 0 ? now : Math.round((now + hours * HOUR) / (15 * MINUTE)) * 15 * MINUTE;
 		const sample = sampleAt(forecast, time);
 		const sun = sunPosition(time, place.latitude, place.longitude);
-		const day = formatDay(localDate(time, offset), localDate(now, offset));
-		const clock = formatTime(time, offset);
+		const day = formatDay(localDate(time, timeZone), localDate(now, timeZone));
+		const clock = formatTime(time, timeZone);
 		return {
 			label: hours === 0 ? 'Jetzt' : `${day}, ${clock} Uhr`,
 			shortLabel: hours === 0 ? 'Jetzt' : clock,
@@ -105,7 +105,7 @@
 				sample.condition,
 				sun.elevation > -0.833,
 				nextChange(forecast, time),
-				offset
+				timeZone
 			),
 			scene: sceneFrom(sample, sun)
 		};
@@ -114,11 +114,11 @@
 	/** Follows the chosen moment whenever the forecast is not confirmed by the weather service. */
 	const age = $derived(
 		forecast && (weather.saved || weather.error)
-			? `, ${describeAge(forecast.current.time, now, forecast.utcOffsetSeconds)}`
+			? `, ${describeAge(forecast.current.time, now, forecast.timeZone)}`
 			: ''
 	);
 
-	const today = $derived(forecast ? localDate(now, forecast.utcOffsetSeconds) : '');
+	const today = $derived(forecast ? localDate(now, forecast.timeZone) : '');
 
 	onMount(() => {
 		now = Date.now();
@@ -387,7 +387,7 @@
 									<Icon name="warning" />
 									<span>
 										{formatAlertEvent(alerts[0].event)}
-										{describeAlertPeriod(alerts[0], now, forecast.utcOffsetSeconds)}
+										{describeAlertPeriod(alerts[0], now, forecast.timeZone)}
 										{#if alerts.length > 1}(+{alerts.length - 1}){/if}
 									</span>
 								</button>
@@ -495,15 +495,9 @@
 {#if openDialog === 'search'}
 	<SearchDialog onselect={select} onclose={closeDialog} />
 {:else if openDialog === 'alerts' && forecast}
-	<AlertDialog {alerts} {now} utcOffsetSeconds={forecast.utcOffsetSeconds} onclose={closeDialog} />
+	<AlertDialog {alerts} {now} timeZone={forecast.timeZone} onclose={closeDialog} />
 {:else if openDialog === 'radar' && forecast && place}
-	<RadarDialog
-		{place}
-		{now}
-		dark={theme.dark}
-		utcOffsetSeconds={forecast.utcOffsetSeconds}
-		onclose={closeDialog}
-	/>
+	<RadarDialog {place} {now} dark={theme.dark} timeZone={forecast.timeZone} onclose={closeDialog} />
 {/if}
 
 <style>

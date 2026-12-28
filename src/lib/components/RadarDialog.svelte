@@ -16,13 +16,13 @@
 		place,
 		now,
 		dark,
-		utcOffsetSeconds,
+		timeZone,
 		onclose
 	}: {
 		place: Place;
 		now: number;
 		dark: boolean;
-		utcOffsetSeconds: number;
+		timeZone: string;
 		onclose: () => void;
 	} = $props();
 
@@ -61,11 +61,11 @@
 	});
 	const frame = $derived(radar?.frames[frameIndexAt(radar.frames, time)]);
 	const outdated = $derived(radar ? outdatedSince(radar.frames, now) : null);
-	const clock = $derived((moment: number) => formatTime(moment, utcOffsetSeconds));
+	const clock = $derived((moment: number) => formatTime(moment, timeZone));
 
 	const headline = $derived.by(() => {
 		if (radar && outdated !== null) return `Letztes Radarbild von ${clock(outdated)} Uhr`;
-		if (radar) return describeRadarOutlook(radarOutlook(radar.frames, now), utcOffsetSeconds);
+		if (radar) return describeRadarOutlook(radarOutlook(radar.frames, now), timeZone);
 		if (!images.result) return 'Radar wird geladen …';
 		if (images.result.status === 'not-covered') return 'Hier misst das Radar nicht';
 		return 'Das Radar ist gerade nicht abrufbar';
@@ -208,7 +208,7 @@
 				{now}
 				{time}
 				{dark}
-				{utcOffsetSeconds}
+				{timeZone}
 				label={chosen === null ? 'Jetzt' : clock(frame?.time ?? time)}
 				valueText={details ?? ''}
 				onchange={(moment: number) => {

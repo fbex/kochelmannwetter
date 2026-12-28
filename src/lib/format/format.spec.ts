@@ -14,10 +14,12 @@ import {
 	formatDegrees,
 	formatTime,
 	formatUvIndex,
-	formatWindDirection
+	formatWindDirection,
+	localDate,
+	nearestHour
 } from './format.ts';
 
-const BERLIN = 3600;
+const BERLIN = 'Europe/Berlin';
 const now = Date.parse('2026-12-27T15:45:00Z');
 
 describe('numbers and times', () => {
@@ -28,7 +30,30 @@ describe('numbers and times', () => {
 
 	it('shows times in the local time of the place', () => {
 		expect(formatTime(now, BERLIN)).toBe('16:45');
-		expect(formatTime(now, 8 * 3600)).toBe('23:45');
+		expect(formatTime(now, 'Asia/Shanghai')).toBe('23:45');
+	});
+
+	it('follows the clock when it changes within a forecast', () => {
+		// Summer time starts on 28 March 2027 at 01:00 UTC and ends on 31 October 2027 at 01:00 UTC.
+		expect(formatTime(Date.parse('2027-03-28T00:59:00Z'), BERLIN)).toBe('01:59');
+		expect(formatTime(Date.parse('2027-03-28T01:00:00Z'), BERLIN)).toBe('03:00');
+		expect(formatTime(Date.parse('2027-10-31T00:59:00Z'), BERLIN)).toBe('02:59');
+		expect(formatTime(Date.parse('2027-10-31T01:00:00Z'), BERLIN)).toBe('02:00');
+		expect(nearestHour(Date.parse('2027-03-28T00:40:00Z'), BERLIN)).toBe(3);
+		// With the winter offset, this would still be the day before.
+		expect(localDate(Date.parse('2027-03-28T22:30:00Z'), BERLIN)).toBe('2027-03-29');
+	});
+
+	it('knows that other places change on other days or never', () => {
+		const march = Date.parse('2027-03-20T12:00:00Z');
+		expect(formatTime(march, BERLIN)).toBe('13:00');
+		expect(formatTime(march, 'America/New_York')).toBe('08:00');
+		expect(formatTime(march, 'Asia/Kolkata')).toBe('17:30');
+		expect(formatTime(march, 'Australia/Sydney')).toBe('23:00');
+	});
+
+	it('writes midnight as 00:00', () => {
+		expect(formatTime(Date.parse('2026-12-27T23:00:00Z'), BERLIN)).toBe('00:00');
 	});
 
 	it('names days relative to today', () => {
