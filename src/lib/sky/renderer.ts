@@ -1,8 +1,11 @@
 import accumulateSource from './accumulate.frag?raw';
 import atmosphereSource from './atmosphere.frag?raw';
+import cloudShapeSource from './cloud-shape.glsl?raw';
 import cloudsSource from './clouds.frag?raw';
 import commonSource from './common.glsl?raw';
 import lensSource from './lens.frag?raw';
+import lightningSource from './lightning.frag?raw';
+import { Lightning, type Strike } from './lightning.ts';
 import noiseSource from './noise.frag?raw';
 import type { Scene } from './scene.ts';
 
@@ -21,8 +24,9 @@ void main() {
 const SOURCES = {
 	noise: noiseSource,
 	atmosphere: commonSource + atmosphereSource,
-	clouds: commonSource + cloudsSource,
+	clouds: commonSource + cloudShapeSource + cloudsSource,
 	accumulate: commonSource + accumulateSource,
+	lightning: commonSource + cloudShapeSource + lightningSource,
 	lens: commonSource + lensSource
 };
 type PassName = keyof typeof SOURCES;
@@ -113,6 +117,8 @@ interface Resources {
 	samples: Target;
 	/** Sharp clouds, collected over several frames. The first one is the latest. */
 	history: [Target, Target];
+	/** Light of the latest lightning inside the clouds. */
+	lightning: Target;
 }
 
 /**
@@ -170,9 +176,7 @@ export class SkyRenderer {
 	#edge: number[] | null = null;
 	#lastEdge = 0;
 
-	#flash = 0;
-	#nextFlash = 2;
-	#flashAgain = false;
+	readonly #lightning = new Lightning();
 
 	/**
 	 * Returns null if the browser cannot draw the sky.
@@ -284,11 +288,12 @@ export class SkyRenderer {
 		const gl = this.#gl;
 		for (const { program } of this.#pending) gl.deleteProgram(program);
 		if (!this.#resources) return;
-		const { passes, noise, noiseFramebuffer, atmosphere, samples, history } = this.#resources;
+		const { passes, noise, noiseFramebuffer, atmosphere, samples, history, lightning } =
+			this.#resources;
 		for (const { program } of Object.values(passes)) gl.deleteProgram(program);
 		gl.deleteTexture(noise);
 		gl.deleteFramebuffer(noiseFramebuffer);
-		for (const { texture, framebuffer } of [atmosphere, samples, ...history]) {
+		for (const { texture, framebuffer } of [atmosphere, samples, ...history, lightning]) {
 			gl.deleteTexture(texture);
 			gl.deleteFramebuffer(framebuffer);
 		}
@@ -323,7 +328,8 @@ export class SkyRenderer {
 				noiseFramebuffer: gl.createFramebuffer(),
 				atmosphere: createTarget(gl),
 				samples: createTarget(gl),
-				history: [createTarget(gl), createTarget(gl)]
+				history: [createTarget(gl), createTarget(gl)],
+				lightning: createTarget(gl)
 			};
 			this.#resize();
 			return this.#fillNoise(this.#resources);
@@ -384,11 +390,12 @@ export class SkyRenderer {
 
 		this.#moving = this.#ease(step);
 		if (still) {
-			this.#flash = 0;
+			this.#lightning.stop();
 		} else {
 			this.#time += step;
 			this.#driftStep += step * DRIFT_SPEED * this.#scene.wind;
-			this.#updateLightning(step);
+			const strike = this.#lightning.update(step, this.#scene.storm);
+			if (strike) this.#drawLightning(resources, strike);
 			this.#adaptQuality(seconds);
 		}
 		if (still || this.#moving || now - this.#lastClouds >= CLOUD_INTERVAL - TOLERANCE) {
@@ -410,7 +417,8 @@ export class SkyRenderer {
 
 	/** Has to run right after drawing, because the browser clears the canvas afterwards. */
 	#readEdge(): void {
-		if (this.#edge && this.#flash > 0.05) return; // lightning is over before the next look
+		// Lightning is over before the next look.
+		if (this.#edge && Math.max(...this.#lightning.flash) > 0.01) return;
 		const gl = this.#gl;
 		const { width, height } = this.#canvas;
 		const pixels = new Uint8Array(width * 4);
@@ -446,25 +454,6 @@ export class SkyRenderer {
 		return moving;
 	}
 
-	/** At most two flashes in a row, then at least three seconds of rest. */
-	#updateLightning(seconds: number): void {
-		if (this.#scene.storm < 0.05) {
-			this.#flash = 0;
-			return;
-		}
-		this.#nextFlash -= seconds;
-		if (this.#scene.storm > 0.3 && this.#nextFlash < 0) {
-			this.#flash = 1;
-			this.#flashAgain = Math.random() < 0.5;
-			this.#nextFlash = 3 + Math.random() * 5;
-		}
-		this.#flash *= Math.exp(-seconds * 7);
-		if (this.#flashAgain && this.#flash < 0.15) {
-			this.#flash = 0.6;
-			this.#flashAgain = false;
-		}
-	}
-
 	/**
 	 * The median ignores single long frames. They happen on fast devices as well, for example while
 	 * the page loads or the driver prepares the shaders.
@@ -486,7 +475,7 @@ export class SkyRenderer {
 
 	#resize(): void {
 		if (!this.#resources) return;
-		const { atmosphere, samples, history } = this.#resources;
+		const { atmosphere, samples, history, lightning } = this.#resources;
 		const gl = this.#gl;
 		const { width, height } = this.#canvas.getBoundingClientRect();
 		const area = Math.max(1, width * height);
@@ -502,6 +491,8 @@ export class SkyRenderer {
 		);
 		resizeTarget(gl, samples, columns, rows);
 		for (const target of history) resizeTarget(gl, target, columns * BLOCK, rows * BLOCK);
+		// Light inside a cloud has soft edges, half the resolution is enough.
+		resizeTarget(gl, lightning, (columns * BLOCK) >> 1, (rows * BLOCK) >> 1);
 		const atmosphereHeight = Math.max(8, Math.round((ATMOSPHERE_WIDTH * height) / (width || 1)));
 		resizeTarget(gl, atmosphere, ATMOSPHERE_WIDTH, atmosphereHeight);
 		// The new textures are empty.
@@ -537,10 +528,7 @@ export class SkyRenderer {
 
 		gl.bindFramebuffer(gl.FRAMEBUFFER, samples.framebuffer);
 		this.#bind(passes.clouds, { uAtmosphere: atmosphere.texture });
-		gl.activeTexture(gl.TEXTURE1);
-		gl.bindTexture(gl.TEXTURE_3D, noise);
-		gl.uniform1i(passes.clouds.uniform('uNoise'), 1);
-		gl.activeTexture(gl.TEXTURE0);
+		this.#bindNoise(passes.clouds, noise);
 		this.#pass(
 			passes.clouds,
 			[samples.width, samples.height],
@@ -553,7 +541,7 @@ export class SkyRenderer {
 				uSunSide: scene.sunSide,
 				uClouds: scene.clouds,
 				uHaze: scene.haze,
-				uFlash: this.#flash
+				uStorm: scene.storm
 			},
 			[next.width, next.height]
 		);
@@ -578,13 +566,38 @@ export class SkyRenderer {
 		this.#settled = this.#moving ? 1 : this.#settled + 1;
 	}
 
-	#drawLens({ passes, atmosphere, history }: Resources): void {
+	#drawLightning({ passes, noise, lightning }: Resources, { from, via, to }: Strike): void {
+		const gl = this.#gl;
+		const scene = this.#scene;
+		gl.bindFramebuffer(gl.FRAMEBUFFER, lightning.framebuffer);
+		this.#bind(passes.lightning, {});
+		this.#bindNoise(passes.lightning, noise);
+		this.#pass(passes.lightning, [lightning.width, lightning.height], {
+			uTime: this.#time,
+			uDrift: this.#drift,
+			uClouds: scene.clouds,
+			uStorm: scene.storm,
+			uHaze: scene.haze,
+			uFrom: from,
+			uVia: via,
+			uTo: to
+		});
+		// Blurred copies for the view through wet glass.
+		gl.bindTexture(gl.TEXTURE_2D, lightning.texture);
+		gl.generateMipmap(gl.TEXTURE_2D);
+	}
+
+	#drawLens({ passes, atmosphere, history, lightning }: Resources): void {
 		const gl = this.#gl;
 		const scene = this.#scene;
 		const { width, height } = this.#canvas;
 
 		gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-		this.#bind(passes.lens, { uAtmosphere: atmosphere.texture, uClouds: history[0].texture });
+		this.#bind(passes.lens, {
+			uAtmosphere: atmosphere.texture,
+			uClouds: history[0].texture,
+			uLightning: lightning.texture
+		});
 		this.#pass(passes.lens, [width, height], {
 			uTime: this.#time,
 			uSunHeight: scene.sunHeight,
@@ -593,10 +606,19 @@ export class SkyRenderer {
 			uRain: scene.rain,
 			uSnow: scene.snow,
 			uWind: scene.wind,
-			uFlash: this.#flash,
+			uStorm: scene.storm,
+			uFlash: this.#lightning.flash,
 			uDark: this.#dark ? 1 : 0,
 			uWide: this.#wide ? 1 : 0
 		});
+	}
+
+	#bindNoise({ uniform }: Program, noise: WebGLTexture): void {
+		const gl = this.#gl;
+		gl.activeTexture(gl.TEXTURE1);
+		gl.bindTexture(gl.TEXTURE_3D, noise);
+		gl.uniform1i(uniform('uNoise'), 1);
+		gl.activeTexture(gl.TEXTURE0);
 	}
 
 	#bind({ program, uniform }: Program, textures: Record<string, WebGLTexture>): void {

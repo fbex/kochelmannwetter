@@ -22,7 +22,7 @@ export default defineConfig({
 			// Only logic that runs without a browser. The browser tests cover the rest.
 			include: [
 				'src/lib/{format,weather}/**/*.ts',
-				'src/lib/sky/scene.ts',
+				'src/lib/sky/{lightning,scene}.ts',
 				'src/lib/radar/scale.ts'
 			],
 			exclude: ['**/*.spec.ts'],
