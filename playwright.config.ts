@@ -15,6 +15,9 @@ export default defineConfig({
 		baseURL: 'http://localhost:4173',
 		locale: 'de-DE',
 		timezoneId: 'Europe/Berlin',
+		// The sky stands still. Without a graphics card, the processor draws it, and the constant
+		// load once delayed the page for so long that tests failed on slow machines.
+		contextOptions: { reducedMotion: 'reduce' },
 		trace: 'on-first-retry',
 		// Set this where a browser is already installed. Playwright uses its own by default.
 		launchOptions: { executablePath: process.env.CHROMIUM_PATH }
