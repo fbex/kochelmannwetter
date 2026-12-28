@@ -11,14 +11,20 @@
 
 	let query = $state('');
 	let results = $state.raw<Place[]>([]);
+	/** The name that the results belong to. Older results stay visible until new ones arrive. */
+	let resultsFor = $state('');
+	/** Enter was pressed before the results arrived. */
+	let submitted = false;
 	let message = $state('');
 	let locating = $state(false);
 
 	/** Waits for a pause in typing. The cleanup cancels requests that are out of date. */
 	$effect(() => {
 		const name = query.trim();
+		submitted = false;
 		if (name.length < 2) {
 			results = [];
+			resultsFor = '';
 			message = '';
 			return;
 		}
@@ -31,11 +37,14 @@
 	});
 
 	async function search(name: string, signal: AbortSignal) {
+		if (results.length === 0) message = 'Orte werden gesucht …';
 		try {
 			const places = await searchPlaces(name, { signal });
 			if (signal.aborted) return;
 			results = places;
+			resultsFor = name;
 			message = places.length === 0 ? 'Kein Ort gefunden.' : '';
+			if (submitted && places.length > 0) onselect(places[0]);
 		} catch (error) {
 			if (signal.aborted) return;
 			results = [];
@@ -62,7 +71,8 @@
 	<form
 		onsubmit={(event) => {
 			event.preventDefault();
-			if (results.length > 0) onselect(results[0]);
+			if (results.length > 0 && resultsFor === query.trim()) onselect(results[0]);
+			else submitted = true;
 		}}
 	>
 		<label for="place-query">Ort oder Postleitzahl</label>
@@ -93,7 +103,14 @@
 			</li>
 		{/each}
 	</ul>
-	<p role="status">{message}</p>
+	<p role="status">
+		{message}
+		{#if !message && results.length > 0}
+			<span class="visually-hidden">
+				{results.length === 1 ? 'Ein Ort' : `${results.length} Orte`} gefunden
+			</span>
+		{/if}
+	</p>
 </Dialog>
 
 <style>

@@ -12,12 +12,27 @@ const NOISE_SIZE = 256;
 const MAX_PIXEL_RATIO = 1.75;
 /** Resolution of the cloud pass relative to CSS pixels. Lowered on slow devices. */
 const CLOUD_SCALE = { start: 0.42, min: 0.24, step: 0.06 };
+/** Clouds drift slowly, so a lower rate looks the same and saves most of the work. */
+const CLOUD_INTERVAL = 1000 / 30;
+/** Rain and snow fall fast. Displays with more than 60 Hz would only cost battery. */
+const FAST_INTERVAL = 1000 / 60;
+/** Milliseconds by which a frame may come early. Displays are never exact. */
+const TOLERANCE = 4;
 /** Average seconds per frame above which the cloud pass gets coarser. */
 const SLOW_FRAME = 0.04;
 
 interface Program {
 	program: WebGLProgram;
 	uniform: (name: string) => WebGLUniformLocation | null;
+}
+
+/** Everything that lives on the graphics card and is lost with the context. */
+interface Resources {
+	clouds: Program;
+	lens: Program;
+	noise: WebGLTexture;
+	sky: WebGLTexture;
+	framebuffer: WebGLFramebuffer;
 }
 
 /**
@@ -29,15 +44,18 @@ interface Program {
 export class SkyRenderer {
 	readonly #canvas: HTMLCanvasElement;
 	readonly #gl: WebGL2RenderingContext;
-	readonly #clouds: Program;
-	readonly #lens: Program;
-	readonly #noise: WebGLTexture;
-	readonly #sky: WebGLTexture;
-	readonly #framebuffer: WebGLFramebuffer;
+	readonly #ondrawn: (drawn: boolean) => void;
 	readonly #abort = new AbortController();
 	readonly #resizeObserver: ResizeObserver;
 	readonly #intersectionObserver: IntersectionObserver;
 
+	/** Null until the shaders are compiled and after the browser has taken the context away. */
+	#resources: Resources | null = null;
+	#pending: PendingProgram[] = [];
+	/** Whether the canvas shows a sky. */
+	#drawn = false;
+	/** Whether the scene still moves towards its target. */
+	#moving = false;
 	#scene: Scene;
 	#target: Scene;
 	#dark = false;
@@ -46,6 +64,7 @@ export class SkyRenderer {
 
 	#time = 20;
 	#lastFrame = 0;
+	#lastClouds = 0;
 	#frameRequest = 0;
 	#averageFrame = 0;
 	#cloudScale = CLOUD_SCALE.start;
@@ -55,44 +74,42 @@ export class SkyRenderer {
 	#nextFlash = 2;
 	#flashAgain = false;
 
-	/** Returns null if the browser cannot draw the sky. The CSS gradient stays visible then. */
-	static create(canvas: HTMLCanvasElement, scene: Scene): SkyRenderer | null {
+	/**
+	 * Returns null if the browser cannot draw the sky.
+	 * `ondrawn` tells whether the canvas shows a sky. While it does not, the CSS gradient should.
+	 */
+	static create(
+		canvas: HTMLCanvasElement,
+		scene: Scene,
+		ondrawn: (drawn: boolean) => void
+	): SkyRenderer | null {
 		const gl = canvas.getContext('webgl2', {
 			antialias: false,
 			alpha: false,
 			powerPreference: 'low-power'
 		});
-		if (!gl) return null;
-		try {
-			return new SkyRenderer(canvas, gl, scene);
-		} catch (error) {
-			console.error(error);
-			return null;
-		}
+		return gl && new SkyRenderer(canvas, gl, scene, ondrawn);
 	}
 
-	private constructor(canvas: HTMLCanvasElement, gl: WebGL2RenderingContext, scene: Scene) {
+	private constructor(
+		canvas: HTMLCanvasElement,
+		gl: WebGL2RenderingContext,
+		scene: Scene,
+		ondrawn: (drawn: boolean) => void
+	) {
 		this.#canvas = canvas;
 		this.#gl = gl;
 		this.#scene = { ...scene };
 		this.#target = scene;
-		this.#clouds = createProgram(gl, cloudsSource);
-		this.#lens = createProgram(gl, lensSource);
-
-		// One triangle that covers the whole canvas.
-		gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
-		gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
-		gl.enableVertexAttribArray(0);
-		gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
-
-		this.#noise = createNoise(gl);
-		this.#sky = createTexture(gl, gl.LINEAR_MIPMAP_LINEAR, gl.CLAMP_TO_EDGE);
-		this.#framebuffer = gl.createFramebuffer();
-		this.#resize();
+		this.#ondrawn = ondrawn;
+		this.#compile();
 
 		this.#resizeObserver = new ResizeObserver(() => {
+			if (!this.#resources) return;
 			this.#resize();
-			this.#wake();
+			// A resize clears the canvas, so it is drawn again before the browser shows it.
+			this.#drawClouds(this.#resources);
+			this.#drawLens(this.#resources);
 		});
 		this.#resizeObserver.observe(canvas);
 		this.#intersectionObserver = new IntersectionObserver(([entry]) => {
@@ -100,9 +117,28 @@ export class SkyRenderer {
 			this.#wake();
 		});
 		this.#intersectionObserver.observe(canvas);
-		document.addEventListener('visibilitychange', () => this.#wake(), {
-			signal: this.#abort.signal
-		});
+		const { signal } = this.#abort;
+		document.addEventListener('visibilitychange', () => this.#wake(), { signal });
+		// Phones take the context away when memory is short, often from a tab in the background.
+		canvas.addEventListener(
+			'webglcontextlost',
+			(event) => {
+				event.preventDefault(); // asks the browser to restore it later
+				this.#resources = null;
+				this.#pending = [];
+				this.#drawn = false;
+				this.#ondrawn(false);
+			},
+			{ signal }
+		);
+		canvas.addEventListener(
+			'webglcontextrestored',
+			() => {
+				this.#compile();
+				this.#wake();
+			},
+			{ signal }
+		);
 		this.#wake();
 	}
 
@@ -127,11 +163,50 @@ export class SkyRenderer {
 		this.#resizeObserver.disconnect();
 		this.#intersectionObserver.disconnect();
 		const gl = this.#gl;
-		gl.deleteProgram(this.#clouds.program);
-		gl.deleteProgram(this.#lens.program);
-		gl.deleteTexture(this.#noise);
-		gl.deleteTexture(this.#sky);
-		gl.deleteFramebuffer(this.#framebuffer);
+		for (const { program } of this.#pending) gl.deleteProgram(program);
+		if (!this.#resources) return;
+		const { clouds, lens, noise, sky, framebuffer } = this.#resources;
+		gl.deleteProgram(clouds.program);
+		gl.deleteProgram(lens.program);
+		gl.deleteTexture(noise);
+		gl.deleteTexture(sky);
+		gl.deleteFramebuffer(framebuffer);
+	}
+
+	/** Compiling can take long on phones. It runs in the background, #prepare fetches the result. */
+	#compile(): void {
+		this.#pending = [cloudsSource, lensSource].map((source) => startProgram(this.#gl, source));
+	}
+
+	/** Returns null as long as nothing can be drawn. */
+	#prepare(): Resources | null {
+		if (this.#resources) return this.#resources;
+		const gl = this.#gl;
+		if (this.#pending.length === 0 || !this.#pending.every((it) => isCompiled(gl, it))) return null;
+		try {
+			const [clouds, lens] = this.#pending.map((it) => finishProgram(gl, it));
+			this.#pending = [];
+
+			// One triangle that covers the whole canvas.
+			gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+			gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+			gl.enableVertexAttribArray(0);
+			gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+
+			this.#resources = {
+				clouds,
+				lens,
+				noise: createNoise(gl),
+				sky: createTexture(gl, gl.LINEAR_MIPMAP_LINEAR, gl.CLAMP_TO_EDGE),
+				framebuffer: gl.createFramebuffer()
+			};
+			this.#resize();
+			return this.#resources;
+		} catch (error) {
+			console.error(error);
+			this.#pending = [];
+			return null;
+		}
 	}
 
 	#wake(): void {
@@ -142,10 +217,23 @@ export class SkyRenderer {
 
 	#frame = (now: number): void => {
 		this.#frameRequest = 0;
+		const resources = this.#prepare();
+		if (!resources) {
+			if (this.#pending.length > 0) this.#wake();
+			return;
+		}
+
+		const falling = this.#scene.rain > 0.02 || this.#scene.snow > 0.02;
+		const interval = falling || this.#moving ? FAST_INTERVAL : CLOUD_INTERVAL;
+		if (!this.#paused && this.#drawn && now - this.#lastFrame < interval - TOLERANCE) {
+			this.#frameRequest = requestAnimationFrame(this.#frame);
+			return;
+		}
+
 		const seconds = Math.min(0.1, Math.max(0, now - this.#lastFrame) / 1000);
 		this.#lastFrame = now;
 
-		const easing = this.#ease(seconds);
+		this.#moving = this.#ease(seconds);
 		if (this.#paused) {
 			this.#flash = 0;
 		} else {
@@ -153,9 +241,15 @@ export class SkyRenderer {
 			this.#updateLightning(seconds);
 			this.#adaptQuality(seconds);
 		}
-		this.#draw();
+		if (this.#paused || this.#moving || now - this.#lastClouds >= CLOUD_INTERVAL - TOLERANCE) {
+			this.#drawClouds(resources);
+			this.#lastClouds = now;
+		}
+		this.#drawLens(resources);
+		if (!this.#drawn) this.#ondrawn(true);
+		this.#drawn = true;
 
-		if (this.#visible && !document.hidden && (!this.#paused || easing)) {
+		if (this.#visible && !document.hidden && !this.#paused) {
 			this.#frameRequest = requestAnimationFrame(this.#frame);
 		}
 	};
@@ -208,7 +302,10 @@ export class SkyRenderer {
 	}
 
 	#resize(): void {
+		if (!this.#resources) return;
+		const { sky, framebuffer } = this.#resources;
 		const gl = this.#gl;
+		this.#lastClouds = 0; // the new texture is empty
 		const { width, height } = this.#canvas.getBoundingClientRect();
 		const pixelRatio = Math.min(devicePixelRatio, MAX_PIXEL_RATIO);
 		this.#canvas.width = Math.max(1, width * pixelRatio);
@@ -217,7 +314,7 @@ export class SkyRenderer {
 			Math.max(8, Math.round(side * this.#cloudScale))
 		);
 		const [cloudWidth, cloudHeight] = this.#cloudSize;
-		gl.bindTexture(gl.TEXTURE_2D, this.#sky);
+		gl.bindTexture(gl.TEXTURE_2D, sky);
 		gl.texImage2D(
 			gl.TEXTURE_2D,
 			0,
@@ -229,19 +326,18 @@ export class SkyRenderer {
 			gl.UNSIGNED_BYTE,
 			null
 		);
-		gl.bindFramebuffer(gl.FRAMEBUFFER, this.#framebuffer);
-		gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, this.#sky, 0);
+		gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer);
+		gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, sky, 0);
 	}
 
-	#draw(): void {
+	#drawClouds({ clouds, noise, sky, framebuffer }: Resources): void {
 		const gl = this.#gl;
 		const scene = this.#scene;
 		const [cloudWidth, cloudHeight] = this.#cloudSize;
-		const { width, height } = this.#canvas;
 
-		gl.bindFramebuffer(gl.FRAMEBUFFER, this.#framebuffer);
-		gl.bindTexture(gl.TEXTURE_2D, this.#noise);
-		this.#pass(this.#clouds, cloudWidth, cloudHeight, {
+		gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer);
+		gl.bindTexture(gl.TEXTURE_2D, noise);
+		this.#pass(clouds, cloudWidth, cloudHeight, {
 			uTime: this.#time,
 			uSunHeight: scene.sunHeight,
 			uSunSide: scene.sunSide,
@@ -250,11 +346,18 @@ export class SkyRenderer {
 			uFlash: this.#flash,
 			uWind: scene.wind
 		});
+		gl.bindTexture(gl.TEXTURE_2D, sky);
+		gl.generateMipmap(gl.TEXTURE_2D);
+	}
+
+	#drawLens({ lens, sky }: Resources): void {
+		const gl = this.#gl;
+		const scene = this.#scene;
+		const { width, height } = this.#canvas;
 
 		gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-		gl.bindTexture(gl.TEXTURE_2D, this.#sky);
-		gl.generateMipmap(gl.TEXTURE_2D);
-		this.#pass(this.#lens, width, height, {
+		gl.bindTexture(gl.TEXTURE_2D, sky);
+		this.#pass(lens, width, height, {
 			uTime: this.#time,
 			uRain: scene.rain,
 			uSnow: scene.snow,
@@ -279,25 +382,42 @@ export class SkyRenderer {
 	}
 }
 
-function createProgram(gl: WebGL2RenderingContext, fragmentSource: string): Program {
+interface PendingProgram {
+	program: WebGLProgram;
+	shaders: WebGLShader[];
+}
+
+/** Starts compiling without asking for the result, because asking would block the page. */
+function startProgram(gl: WebGL2RenderingContext, fragmentSource: string): PendingProgram {
 	const program = gl.createProgram();
-	for (const [type, source] of [
-		[gl.VERTEX_SHADER, VERTEX_SOURCE],
-		[gl.FRAGMENT_SHADER, fragmentSource]
-	] as const) {
+	const shaders = (
+		[
+			[gl.VERTEX_SHADER, VERTEX_SOURCE],
+			[gl.FRAGMENT_SHADER, fragmentSource]
+		] as const
+	).flatMap(([type, source]) => {
 		const shader = gl.createShader(type);
-		if (!shader) throw new Error('Could not create shader');
+		if (!shader) return []; // only while the context is lost
 		gl.shaderSource(shader, source);
 		gl.compileShader(shader);
 		gl.attachShader(program, shader);
-		if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
-			throw new Error(`Shader error: ${gl.getShaderInfoLog(shader)}`);
-		}
-	}
+		return [shader];
+	});
 	gl.bindAttribLocation(program, 0, 'position');
 	gl.linkProgram(program);
+	return { program, shaders };
+}
+
+/** Browsers without this extension wait in finishProgram instead. */
+function isCompiled(gl: WebGL2RenderingContext, { program }: PendingProgram): boolean {
+	const parallel = gl.getExtension('KHR_parallel_shader_compile');
+	return !parallel || gl.getProgramParameter(program, parallel.COMPLETION_STATUS_KHR) === true;
+}
+
+function finishProgram(gl: WebGL2RenderingContext, { program, shaders }: PendingProgram): Program {
 	if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
-		throw new Error(`Program error: ${gl.getProgramInfoLog(program)}`);
+		const logs = [gl.getProgramInfoLog(program), ...shaders.map((it) => gl.getShaderInfoLog(it))];
+		throw new Error(`Program error: ${logs.filter(Boolean).join(' ')}`);
 	}
 
 	const locations = new Map<string, WebGLUniformLocation | null>();

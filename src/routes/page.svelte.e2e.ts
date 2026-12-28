@@ -113,3 +113,56 @@ test('uses the location of the device', async ({ page, context }) => {
 	expect(new URL((await request).url()).searchParams.get('latitude')).toBe('48.14');
 	await expect(page.getByRole('button', { name: 'Mein Standort' })).toBeVisible();
 });
+
+test('keeps the focus when a dialog closes and when a retry ends', async ({ page }) => {
+	await page.route('https://api.open-meteo.com/**', (route) => route.fulfill({ status: 500 }));
+	await chooseMunich(page);
+	await expect(page.getByRole('button', { name: 'Ort suchen' })).toBeFocused();
+
+	await page.getByRole('button', { name: 'Noch einmal versuchen' }).press('Enter');
+	await expect(page.getByRole('heading', { name: 'Kein Wetter für München' })).toBeFocused();
+
+	await mockServices(page);
+	await page.getByRole('button', { name: 'Noch einmal versuchen' }).press('Enter');
+	await expect(page.getByRole('heading', { name: 'Wetter in München' })).toBeFocused();
+	await expect(page.getByText('Wetter in München ist geladen')).toBeAttached();
+});
+
+test('selects the place that was typed, even if Enter comes before the results', async ({
+	page
+}) => {
+	await page.route('https://geocoding-api.open-meteo.com/**', (route) => {
+		const name = new URL(route.request().url()).searchParams.get('name');
+		return route.fulfill({
+			json: name === 'Ulm' ? { results: [{ ...places.results[0], id: 1, name: 'Ulm' }] } : places
+		});
+	});
+	await page.getByRole('button', { name: 'Ort suchen' }).first().click();
+	const field = page.getByLabel('Ort oder Postleitzahl');
+	await field.fill('München');
+	await expect(page.getByRole('button', { name: /München.*Bayern/ }).first()).toBeVisible();
+	await field.fill('Ulm');
+	await field.press('Enter');
+	await expect(page).toHaveTitle('Ulm · Kochelmannwetter');
+});
+
+test('shows the gradient while the browser has taken the graphics away', async ({ page }) => {
+	const canvas = page.locator('canvas');
+	await expect(canvas).toHaveCSS('opacity', '1');
+	const extension = await canvas.evaluateHandle((element: HTMLCanvasElement) =>
+		element.getContext('webgl2')?.getExtension('WEBGL_lose_context')
+	);
+	await extension.evaluate((it) => it?.loseContext());
+	await expect(canvas).toHaveCSS('opacity', '0');
+	await extension.evaluate((it) => it?.restoreContext());
+	await expect(canvas).toHaveCSS('opacity', '1');
+});
+
+test('connects early only for visitors who have chosen a place', async ({ page }) => {
+	const preconnect = page.locator('link[rel="preconnect"]');
+	await expect(preconnect).toHaveCount(0);
+	await chooseMunich(page);
+	await expect(page).toHaveTitle('München · Kochelmannwetter');
+	await page.reload();
+	await expect(preconnect).toHaveAttribute('href', 'https://api.open-meteo.com');
+});
