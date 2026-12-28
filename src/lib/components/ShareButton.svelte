@@ -1,9 +1,8 @@
 <script lang="ts">
-	import { resolve } from '$app/paths';
 	import Icon from './Icon.svelte';
 
-	/** `hash` is the address of the place, see src/lib/format/place-link.ts. */
-	let { name, hash }: { name: string; hash: `#${string}` } = $props();
+	/** `path` leads to the place in the current look. */
+	let { name, path }: { name: string; path: string } = $props();
 
 	const FEEDBACK_TIME = 3000;
 
@@ -13,7 +12,7 @@
 	$effect(() => () => clearTimeout(timer));
 
 	async function share() {
-		const url = new URL(resolve(`/${hash}`), location.origin).href;
+		const url = new URL(path, location.origin).href;
 		if ('share' in navigator) {
 			try {
 				await navigator.share({ title: `Wetter in ${name}`, url });

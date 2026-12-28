@@ -1,6 +1,6 @@
 <script lang="ts">
 	import type { Attachment } from 'svelte/attachments';
-	import { SkyRenderer } from '#lib/sky/renderer.ts';
+	import { SkyRenderer, type Coarse } from '#lib/sky/renderer.ts';
 	import { IDLE_SCENE, type Scene } from '#lib/sky/scene.ts';
 
 	/** `index` counts the strips from the top. */
@@ -8,8 +8,9 @@
 		scene,
 		index,
 		dark,
-		paused
-	}: { scene: Scene; index: number; dark: boolean; paused: boolean } = $props();
+		paused,
+		coarse
+	}: { scene: Scene; index: number; dark: boolean; paused: boolean; coarse?: Coarse } = $props();
 
 	const sky: Attachment<HTMLCanvasElement> = (canvas) => {
 		// The browser continues the highest strip beyond the page, see app.css.
@@ -22,7 +23,8 @@
 			canvas,
 			IDLE_SCENE,
 			index,
-			index === 0 ? setEdge : undefined
+			index === 0 ? setEdge : undefined,
+			coarse
 		);
 		if (!renderer) return;
 		// Nested effects update the renderer without creating it again.
@@ -36,7 +38,7 @@
 	};
 </script>
 
-<canvas {@attach sky} aria-hidden="true"></canvas>
+<canvas class={{ coarse }} {@attach sky} aria-hidden="true"></canvas>
 
 <style>
 	/* Transparent until the sky is drawn. */
@@ -45,5 +47,9 @@
 		inset: 0;
 		width: 100%;
 		height: 100%;
+	}
+
+	.coarse {
+		image-rendering: pixelated;
 	}
 </style>

@@ -3,6 +3,7 @@
 	import { describeAge, describeOutlook, formatAlertEvent } from '#lib/format/describe.ts';
 	import { formatDay, formatDegrees, formatTime, localDate } from '#lib/format/format.ts';
 	import { temperatureColor } from '#lib/format/temperature-color.ts';
+	import type { Coarse } from '#lib/sky/renderer.ts';
 	import { sceneFrom } from '#lib/sky/scene.ts';
 	import type { PlaceWeather } from '#lib/state/overview-weather.svelte.ts';
 	import { sunPosition } from '#lib/weather/sun.ts';
@@ -24,6 +25,7 @@
 		dark,
 		paused,
 		growing,
+		coarse,
 		onselect,
 		onsearch,
 		onpause,
@@ -39,6 +41,8 @@
 		paused: boolean;
 		/** Id of the place whose strip turns into the full view and back. */
 		growing: string | null;
+		/** Draws the strips with large pixels. */
+		coarse?: Coarse;
 		onselect: (place: Place) => void;
 		onsearch: () => void;
 		onpause: () => void;
@@ -235,7 +239,7 @@
 						<button onclick={() => onselect(strip.place)}>
 							<!-- Without a forecast, a drawn sky would look like the weather there. -->
 							{#if moments[i].scene}
-								<StripSky scene={moments[i].scene} index={i} {dark} {paused} />
+								<StripSky scene={moments[i].scene} index={i} {dark} {paused} {coarse} />
 							{/if}
 							{#if step > 0}
 								<span class="moment" style:left="{x(step / 4)}px" style:top="{i ? 0 : HEADER}px"

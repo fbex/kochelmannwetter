@@ -57,6 +57,8 @@ const EDGE_INTERVAL = 1000;
 const MOVING_EDGE_INTERVAL = 100;
 /** Smaller changes of the edge, from 0 to 255, are not worth painting the page again. */
 const EDGE_TOLERANCE = 2;
+/** Large pixels look right when they move in steps. */
+const COARSE_INTERVAL = 1000 / 12;
 /** Milliseconds by which a frame may come early. Displays are never exact. */
 const TOLERANCE = 4;
 
@@ -69,6 +71,16 @@ const MOON_HEIGHT = 0.62;
 
 /** Draws all strips, one after the other. Undefined until the first strip needs it. */
 let stripGraphics: SkyGraphics | null | undefined;
+
+/**
+ * Draws a few large pixels, for looks that work on the picture before it is shown. The renderer
+ * calls `onframe` right after drawing, because the browser clears the canvas afterwards.
+ */
+export interface Coarse {
+	/** Width of a pixel in CSS pixels. */
+	pixel: number;
+	onframe: (canvas: HTMLCanvasElement) => void;
+}
 
 interface Target {
 	texture: WebGLTexture;
@@ -110,6 +122,7 @@ export class SkyRenderer {
 	/** Gives each strip other clouds and stars. */
 	readonly #seed: number;
 	readonly #onedge: ((color: string | null) => void) | undefined;
+	readonly #coarse: Coarse | undefined;
 	readonly #abort = new AbortController();
 	readonly #resizeObserver: ResizeObserver;
 	readonly #intersectionObserver: IntersectionObserver;
@@ -160,10 +173,11 @@ export class SkyRenderer {
 	static create(
 		canvas: HTMLCanvasElement,
 		scene: Scene,
-		onedge: (color: string | null) => void
+		onedge: (color: string | null) => void,
+		coarse?: Coarse
 	): SkyRenderer | null {
 		const graphics = SkyGraphics.create(canvas);
-		return graphics && new SkyRenderer(canvas, graphics, scene, null, 0, onedge);
+		return graphics && new SkyRenderer(canvas, graphics, scene, null, 0, onedge, coarse);
 	}
 
 	/** `index` counts the strips, so that no two look the same. */
@@ -171,14 +185,18 @@ export class SkyRenderer {
 		canvas: HTMLCanvasElement,
 		scene: Scene,
 		index: number,
-		onedge?: (color: string | null) => void
+		onedge?: (color: string | null) => void,
+		coarse?: Coarse
 	): SkyRenderer | null {
 		stripGraphics ??= SkyGraphics.create(document.createElement('canvas'));
 		const copy = canvas.getContext('2d', {
-			colorSpace: stripGraphics?.wide ? 'display-p3' : 'srgb'
+			colorSpace: stripGraphics?.wide ? 'display-p3' : 'srgb',
+			willReadFrequently: !!coarse
 		});
 		return (
-			stripGraphics && copy && new SkyRenderer(canvas, stripGraphics, scene, copy, index, onedge)
+			stripGraphics &&
+			copy &&
+			new SkyRenderer(canvas, stripGraphics, scene, copy, index, onedge, coarse)
 		);
 	}
 
@@ -188,7 +206,8 @@ export class SkyRenderer {
 		scene: Scene,
 		copy: CanvasRenderingContext2D | null,
 		seed: number,
-		onedge?: (color: string | null) => void
+		onedge?: (color: string | null) => void,
+		coarse?: Coarse
 	) {
 		this.#canvas = canvas;
 		this.#graphics = graphics;
@@ -199,6 +218,7 @@ export class SkyRenderer {
 		this.#scene = { ...scene };
 		this.#target = scene;
 		this.#onedge = onedge;
+		this.#coarse = coarse;
 		this.#tooSlow = graphics.software;
 		if (this.#tooSlow) this.#level = QUALITY.length - 1;
 
@@ -307,7 +327,11 @@ export class SkyRenderer {
 		}
 
 		const falling = this.#scene.rain > 0.02 || this.#scene.snow > 0.02;
-		const interval = falling || this.#moving ? FAST_INTERVAL : CLOUD_INTERVAL;
+		const interval = this.#coarse
+			? COARSE_INTERVAL
+			: falling || this.#moving
+				? FAST_INTERVAL
+				: CLOUD_INTERVAL;
 		if (!still && this.#drawn && now - this.#lastFrame < interval - TOLERANCE) {
 			this.#frameRequest = requestAnimationFrame(this.#frame);
 			return;
@@ -390,6 +414,7 @@ export class SkyRenderer {
 	 * the page loads or the driver prepares the shaders.
 	 */
 	#adaptQuality(seconds: number): void {
+		if (this.#coarse) return;
 		this.#durations.push(seconds);
 		if (this.#durations.length < MEASURED_FRAMES) return;
 		const median = this.#durations.sort((a, b) => a - b)[MEASURED_FRAMES / 2];
@@ -412,9 +437,14 @@ export class SkyRenderer {
 		// Strips share the screen, so each only gets its part of the pixels.
 		const area = Math.max(1, width * height, this.#copy ? innerWidth * innerHeight : 0);
 		const quality = QUALITY[this.#paused && !this.#tooSlow ? 0 : this.#level];
-		const ratio = Math.min(devicePixelRatio, Math.sqrt(MAX_PIXELS / area)) * quality.display;
-		this.#canvas.width = Math.max(1, Math.round(width * ratio));
-		this.#canvas.height = Math.max(1, Math.round(height * ratio));
+		// Large pixels are few, so the quality never has to go down.
+		const coarseRatio = this.#coarse && 1 / this.#coarse.pixel;
+		const ratio =
+			coarseRatio ?? Math.min(devicePixelRatio, Math.sqrt(MAX_PIXELS / area)) * quality.display;
+		// Large pixels at the edges may be cut off, but none may be missing.
+		const round = this.#coarse ? Math.ceil : Math.round;
+		this.#canvas.width = Math.max(1, round(width * ratio));
+		this.#canvas.height = Math.max(1, round(height * ratio));
 		if (this.#copy) {
 			const shared = this.#graphics.canvas;
 			if (shared.width < this.#canvas.width) shared.width = this.#canvas.width;
@@ -422,6 +452,7 @@ export class SkyRenderer {
 		}
 
 		const cloudRatio =
+			coarseRatio ??
 			Math.min(devicePixelRatio, Math.sqrt(MAX_CLOUD_PIXELS / area)) * quality.clouds;
 		const [columns, rows] = [width, height].map((side) =>
 			Math.max(4, Math.ceil((side * cloudRatio) / BLOCK))
@@ -562,6 +593,7 @@ export class SkyRenderer {
 			width,
 			height
 		);
+		this.#coarse?.onframe(this.#canvas);
 	}
 
 	/**

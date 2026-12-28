@@ -16,7 +16,7 @@
 <!-- The sky at rest: the same colours and horizon as the app, without its movement. -->
 <header>
 	<div class="page-width">
-		<a href={resolve('/')}>Zurück zum Wetter</a>
+		<a href={resolve('/(app)')}>Zurück zum Wetter</a>
 		<h1>{title}</h1>
 	</div>
 	<svg viewBox="0 0 1200 60" preserveAspectRatio="none" aria-hidden="true">

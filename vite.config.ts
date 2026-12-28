@@ -23,6 +23,7 @@ export default defineConfig({
 			include: [
 				'src/lib/{format,weather}/**/*.ts',
 				'src/lib/sky/{lightning,scene}.ts',
+				'src/lib/retro/{dither,mood}.ts',
 				'src/lib/radar/scale.ts'
 			],
 			exclude: ['**/*.spec.ts'],

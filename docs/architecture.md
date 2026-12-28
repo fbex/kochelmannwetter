@@ -2,8 +2,6 @@
 
 This document describes how the app is built and why. If you are new here, read the overview, [Structure](#structure) and [From a visit to the forecast](#from-a-visit-to-the-forecast) first. The other sections go into one topic each. [Changing the app](#changing-the-app) lists what belongs together when you add something.
 
-Still planned is a retro theme, see [Old page](#old-page).
-
 ## Overview
 
 The app consists of static files and runs entirely in the browser. Version 1 has no backend of its own.
@@ -29,13 +27,14 @@ flowchart LR
 
 | Path                        | Purpose                                                                         |
 | --------------------------- | ------------------------------------------------------------------------------- |
-| `src/routes/+page.svelte`   | The app. Connects state, sky and components                                     |
+| `src/routes/(app)/`         | The app in both looks. Connects state, sky and components                       |
 | `src/routes/(legal)/`       | Impressum and privacy policy, plain documents without JavaScript                |
 | `src/env.ts`                | Build variables: address of the app, operator's name, address and contact       |
 | `src/lib/weather/`          | Weather adapter, data model and calculations without browser objects            |
 | `src/lib/weather/fixtures/` | Recorded API responses for the tests                                            |
 | `src/lib/sky/`              | Rendered sky: WebGL renderer, its shaders and the mapping from weather to scene |
 | `src/lib/radar/`            | Map of the radar: MapLibre, map style, precipitation layer and colour scale     |
+| `src/lib/retro/`            | The [retro look](#retro-look): page, pixel art and dithering                    |
 | `src/lib/state/`            | Reactive state: places, weather, theme and access to local storage              |
 | `src/service-worker/`       | Offline copy of the app. Has its own TypeScript settings, because it is no page |
 | `src/lib/format/`           | German number formats, times and descriptions                                   |
@@ -50,7 +49,9 @@ The folders in `src/lib/` form layers. An arrow means "imports from":
 
 ```mermaid
 flowchart TD
-  P[routes/+page.svelte] --> C[components]
+  P["routes/(app)"] --> C[components]
+  P -.->|only /retro| RE[retro]
+  RE --> C
   P --> ST[state]
   C --> ST
   C --> SK[sky]
@@ -188,6 +189,20 @@ The overview shows the favourites and the selected place at the same moment. Eac
 - A place without a forecast has no drawn sky and a straight horizon, because any sky would look like its weather. Old forecasts show their time, and missing alerts are mentioned below the strips.
 - With more places than fit, the strips scroll and the slider stays at the bottom.
 
+## Retro look
+
+`/retro` shows the app as a homepage of the nineties, after the [old page](#old-page). It is a second look for the same app, not a second app: the page keeps the state, the addresses, the dialogs and all texts about failures, and `src/lib/retro/Retro.svelte` only shows them differently.
+
+- **The address decides**, so the look can be shared, also with a place: `/retro#stuttgart-2825297`. Nothing is stored, and the start page always has the usual look. `(app)/+layout.svelte` draws the app for both addresses, so changing the look keeps the place and the moment. The pages below it are empty.
+- **Only `/retro` loads the code.** Its `+page.ts` imports `src/lib/retro/` and hands it to the layout. A dynamic import would hide the code from the page, and with it from the offline copy. Visitors of the usual look load neither its code nor its font. The offline copy contains both looks.
+- **The sky is the real one.** `SkyRenderer` draws it in large pixels (`Coarse`) twelve times per second. `dither.ts` then reduces it to the 216 colours that every browser of that time could show. Rain, snow, ground and frog are drawn on the same grid. The strips of the overview get the same treatment.
+- **The frog is the knob of the time slider.** Its clothes follow from the weather, see `mood.ts`.
+- **Everything is drawn anew**, as code in `sprites.ts` and as two small patterns. The images of the old page show logos and people that belong to others.
+- **Colours** of the usual look are redefined on the root element as long as the retro look is on the page. Dialogs, overview and radar follow without rules of their own.
+- **Motion:** the name blinks four times and then keeps still. The pause button stops everything else, and with reduced motion nothing moves by itself.
+
+A new feature has to appear in both looks. Texts belong into the page, not into one of the looks.
+
 ## Rain radar
 
 ```mermaid
@@ -304,15 +319,15 @@ The address names the place on the screen, for example `/#stuttgart-2825297`. It
 - The forecast is saved in the app's own data model, not as an API response in the service worker. This way its age is known, and the service worker does not need to know the weather services.
 - Forecasts are saved under the id of their place, without coordinates. The forecast for "Mein Standort" is deleted as soon as another place or a new position is chosen.
 - When the `Forecast` type changes, raise the number in the key in `src/lib/state/forecasts.ts`. Otherwise the app would misread old data.
-- The service worker stores only the start page and the files that it names. The map of the radar is not among them: it is larger than the rest of the app and useless without a network.
+- The service worker stores only the app in both looks (`/` and `/retro`) and the files that these pages name. The map of the radar is not among them: it is larger than the rest of the app and useless without a network.
 - The radar needs a network and says so. It tries again as soon as the network is back.
 - All other pages always come from the network, because the host can put a bot check in front of them.
 - Requests to the weather services end after 10 seconds, those for the much larger radar images after 30. A weak connection then counts as none.
 
 ### How a new version arrives
 
-1. The start page always comes from the network first. The copy is only used if there is no answer within 4 seconds, so a visit after a deployment shows the new version.
-2. Every start looks for a new service worker. It downloads the new copy, takes over immediately and deletes the old one.
+1. The app itself always comes from the network first. The copy is only used if there is no answer within 4 seconds, so a visit after a deployment shows the new version.
+2. Every start looks for a new service worker. It downloads the new copy, takes over open pages immediately and deletes the old one. On the first visit, taking over makes the retro look available without a network, because the start page has not loaded it.
 3. An installed app can stay open for days. SvelteKit looks for a new version when the app comes to the front, and the app reloads as soon as it is in the background again.
 
 The service worker only runs in a production build, so use `npm run build` and `npm run preview` to try it.
@@ -321,7 +336,7 @@ The app icons in `static/icons/` are rendered from `src/lib/assets/app-icon.svg`
 
 ## Link preview
 
-Messengers and social networks show a preview of a shared link. They read the delivered HTML and run no scripts, so the tags are part of the prerendered start page.
+Messengers and social networks show a preview of a shared link. They read the delivered HTML and run no scripts, so the tags are part of the prerendered pages.
 
 - `static/link-preview.jpg` was rendered with the app's own sky and shows a temperature curve without numbers, because it could never be up to date.
 - The image and the title contain neither text nor the name of the app, as [Apple recommends](https://developer.apple.com/documentation/technotes/tn3156-create-rich-previews-for-messages). The apps show the domain next to it. Sun and curve stay visible when an app crops the image to a square.
@@ -330,6 +345,7 @@ Messengers and social networks show a preview of a shared link. They read the de
 - The image is in `static/`, not in `src/lib/assets/`. The service worker would otherwise store it on every device, because the start page names it.
 - The image needs a full address, which the build reads from [`SITE_ORIGIN`](deployment.md#address-for-link-previews). Without it, links are shown without an image.
 - `og:url` and a canonical link are missing on purpose. Safari and some services would share that address instead of the open one, and a link to a place would lose its place. WhatsApp's documentation lists `og:url` as required, so check the preview there after changes.
+- `/retro` has its own title and image, `static/link-preview-retro.jpg`, because it is meant to be sent to others.
 - The legal pages have no preview, because the [bot check](deployment.md#bot-check) stops the services anyway.
 
 ## Changing the app
@@ -345,10 +361,10 @@ Messengers and social networks show a preview of a shared link. They read the de
 
 ## Tests
 
-| Kind          | Files                        | Covers                                                                                       |
-| ------------- | ---------------------------- | -------------------------------------------------------------------------------------------- |
-| Unit tests    | `*.spec.ts` next to the code | Logic without a browser: adapter, formats, colour scales and the mapping from weather to sky |
-| Browser tests | `src/routes/*.e2e.ts`        | What a user can do, in the production build: main page, overview, radar, offline use         |
+| Kind          | Files                        | Covers                                                                                           |
+| ------------- | ---------------------------- | ------------------------------------------------------------------------------------------------ |
+| Unit tests    | `*.spec.ts` next to the code | Logic without a browser: adapter, formats, colour scales and the mapping from weather to sky     |
+| Browser tests | `src/routes/*.e2e.ts`        | What a user can do, in the production build: main page, overview, radar, retro look, offline use |
 
 - Nothing calls the live services. Unit tests pass the recorded responses to the adapter through its `fetch` option. Browser tests intercept the requests (`src/routes/e2e-helpers.ts`) and set the clock to the time of the recording.
 - The offline tests are the only ones that allow the service worker. In the others, it would answer from its copy and fill it on every page load.
@@ -382,7 +398,7 @@ Reconsider this as soon as an API requires a secret key or a proxy, push alerts 
 ### Places behind `#` instead of a path
 
 - The host never learns which place somebody looks at.
-- There is still only one page. Paths such as `/ort/stuttgart` would need a rule at the host and in the service worker.
+- The app has a fixed number of pages. Paths such as `/ort/stuttgart` would need a rule at the host and in the service worker.
 - The price: messengers see the same page for every link, so all links have the same preview. A preview per place needs a server. Links that are already in use would keep working next to it.
 
 ### SvelteKit instead of Svelte with Vite only
@@ -426,7 +442,7 @@ CI has no graphics card, so the moving sky took up the whole processor and tests
 
 ### Old page
 
-The new app replaces the old joke page. Its last version, including the retro theme, is commit [`39bbb5b`](https://github.com/fbex/kochelmannwetter/tree/39bbb5b) and serves as the template for the later retro theme.
+The new app replaces the old joke page. Its last version, including the retro theme, is commit [`39bbb5b`](https://github.com/fbex/kochelmannwetter/tree/39bbb5b) and served as the template for the [retro look](#retro-look).
 
 ## Privacy
 
