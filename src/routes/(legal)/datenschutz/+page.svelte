@@ -11,9 +11,10 @@
 	<h2>Kurz gesagt</h2>
 	<div>
 		<p>
-			Kochelmannwetter hat keine Konten, keine Werbung, kein Tracking und setzt keine Cookies. Damit
-			du Wetter siehst, spricht dein Browser direkt mit dem Hoster und zwei Wetterdiensten. Sie
-			erfahren dabei deine IP-Adresse, die Wetterdienste auch den ungefähren Ort.
+			Kochelmannwetter hat keine Konten, keine Werbung, kein Tracking und keine Cookies, mit einer
+			Ausnahme: der Bot-Prüfung vor Impressum und Datenschutz. Damit du Wetter siehst, spricht dein
+			Browser direkt mit dem Hoster und zwei Wetterdiensten. Sie erfahren dabei deine IP-Adresse,
+			die Wetterdienste auch den ungefähren Ort.
 		</p>
 	</div>
 </section>
@@ -32,6 +33,12 @@
 			Browsers, um die Seite auszuliefern und vor Angriffen zu schützen. Klappt eine Verbindung
 			nicht, kann dein Browser den Fehler an Cloudflare melden. Ich selbst führe keine
 			Zugriffsprotokolle.
+		</p>
+		<p>
+			Vor dem Impressum und dieser Seite prüft Cloudflare, ob ein Mensch sie öffnet. Das schützt
+			meine Anschrift davor, automatisch ausgelesen zu werden. Cloudflare wertet dafür technische
+			Merkmale deines Browsers aus und merkt sich die bestandene Prüfung für begrenzte Zeit in dem
+			Cookie „cf_clearance“.
 		</p>
 		<p>
 			Dabei können Daten in die USA gelangen. Cloudflare ist nach dem Datenschutzrahmen zwischen der
@@ -114,7 +121,8 @@
 			Die Seite auszuliefern und das Wetter abzurufen beruht auf meinem berechtigten Interesse, eine
 			funktionierende und sichere Wetter-App anzubieten (Art. 6 Abs. 1 Buchst. f DSGVO). Deinen
 			Standort verwende ich mit deiner Einwilligung (Art. 6 Abs. 1 Buchst. a DSGVO). Der lokale
-			Speicher ist für die gewünschten Funktionen nötig (§ 25 Abs. 2 Nr. 2 TDDDG).
+			Speicher und das Cookie der Bot-Prüfung sind für die gewünschten Funktionen und Seiten nötig
+			(§ 25 Abs. 2 Nr. 2 TDDDG).
 		</p>
 	</div>
 </section>

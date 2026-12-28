@@ -117,7 +117,7 @@ The new app replaces the old joke page. Its last version, including the retro th
 - The IP address and rounded coordinates are sent to Open-Meteo and Bright Sky. The footer says so.
 - Bright Sky is only asked for places in Germany or when the country is unknown.
 - Fonts are served by the app itself.
-- No tracking, no cookies, no accounts.
+- No tracking, no accounts. The only cookie comes from Cloudflare's [bot check](deployment.md#bot-check) in front of the legal pages.
 
 The page `/datenschutz` tells users the same in German. It describes what the code does, so change it in the same pull request whenever the app stores or sends something new, uses another service or moves to another host. What it says about the services comes from their own policies, read on 2026-12-27: [Cloudflare](https://www.cloudflare.com/privacypolicy/), [Open-Meteo](https://open-meteo.com/en/terms), [Bright Sky](https://brightsky.dev/privacy/).
 

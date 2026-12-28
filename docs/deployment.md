@@ -40,6 +40,18 @@ If a required value is missing, the build still succeeds, but it logs a warning 
 
 The file `_headers` asks search engines not to list both pages, including the JSON files that SvelteKit writes next to them. Do not block the pages in `robots.txt`: search engines would then never see that request.
 
+### Bot check
+
+A security rule of the domain keeps scrapers away from the operator's address. It is part of the Cloudflare dashboard, not of this repository, and has to exist before the operator details are entered:
+
+1. Select the domain, open **Security** > **Security rules** and create a **Custom rule**.
+2. Select **Edit expression** and enter `starts_with(http.request.uri.path, "/impressum") or starts_with(http.request.uri.path, "/datenschutz")`.
+3. Select the action **Managed Challenge** and deploy the rule.
+
+- Rules apply to the app's own domain only, so `cloudflare.config.ts` turns off the public `workers.dev` address. The domain must be connected to the Worker, otherwise the app cannot be reached.
+- Previews stay on `workers.dev` without the check. Never enter the operator details as variables for previews.
+- The check sets the cookie `cf_clearance`. The privacy policy mentions the check and the cookie. If the rule is removed, change the text as well.
+
 ## Manual deployment
 
 `npm run deploy` builds and uploads the app from your computer and asks you to sign in to Cloudflare. Add `-- --dry-run` to check everything without uploading.
