@@ -11,8 +11,6 @@
 
 <svelte:head>
 	<title>{title} · Kochelmannwetter</title>
-	<!-- Keeps the name and address of a private person out of search results. -->
-	<meta name="robots" content="noindex" />
 </svelte:head>
 
 <!-- The sky at rest: the same colours and horizon as the app, without its movement. -->

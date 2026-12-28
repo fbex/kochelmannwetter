@@ -38,6 +38,8 @@ The Impressum and the privacy policy show who runs the app. These values are per
 
 If a required value is missing, the build still succeeds, but it logs a warning and both pages say what is missing. That is expected in previews, in CI and on other computers. For a manual deployment, put the values into a `.env` file, which git ignores.
 
+The file `_headers` asks search engines not to list both pages, including the JSON files that SvelteKit writes next to them. Do not block the pages in `robots.txt`: search engines would then never see that request.
+
 ## Manual deployment
 
 `npm run deploy` builds and uploads the app from your computer and asks you to sign in to Cloudflare. Add `-- --dry-run` to check everything without uploading.

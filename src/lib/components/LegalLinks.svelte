@@ -2,7 +2,8 @@
 	import { resolve } from '$app/paths';
 </script>
 
-<nav aria-label="Rechtliches">
+<!-- Full page loads, so that a bot check of Cloudflare can appear in front of these pages. -->
+<nav aria-label="Rechtliches" data-sveltekit-reload>
 	<a href={resolve('/(legal)/impressum')}>Impressum</a>
 	<a href={resolve('/(legal)/datenschutz')}>Datenschutz</a>
 </nav>

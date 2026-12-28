@@ -114,6 +114,14 @@ test('links the legal pages and leads back to the weather', async ({ page }) => 
 	}
 });
 
+test('keeps the details of the operator out of search engines', async ({ request }) => {
+	for (const path of ['/impressum', '/datenschutz', '/impressum/__data.json']) {
+		const response = await request.get(path);
+		expect(response.ok()).toBe(true);
+		expect(response.headers()['x-robots-tag']).toBe('noindex');
+	}
+});
+
 test('keeps the chosen theme on the legal pages', async ({ page }) => {
 	await page.getByRole('button', { name: 'Dunkles Design' }).click();
 	await page.getByRole('link', { name: 'Impressum' }).click();
