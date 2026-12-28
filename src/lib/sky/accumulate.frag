@@ -44,7 +44,7 @@ void main() {
 	float distance = 1.35 / max(ray.y, .02);
 	vec3 before = ray * distance + vec3(uDriftStep, 0., 0.);
 	vec2 u = vec2(before.x, before.y) / before.z * 1.05;
-	vec2 from = vec2(u.x, (u.y - .36) / .97) * min(uResolution.y, uResolution.x * 1.5) / uResolution + .5;
+	vec2 from = vec2(u.x, (u.y - uPitch) / .97) * viewUnit(1.5) / uResolution + .5;
 	bool known = uSoft < 1. && from.x > 0. && from.x < 1.;
 	if (!known) {
 		fragColor = smoothed(uCurrent, at);

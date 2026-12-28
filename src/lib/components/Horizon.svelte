@@ -1,9 +1,10 @@
 <script lang="ts">
-	import { formatDegrees, localHour } from '#lib/format/format.ts';
+	import { formatDegrees } from '#lib/format/format.ts';
 	import { temperatureColor } from '#lib/format/temperature-color.ts';
 	import { isSnow, isWet } from '#lib/weather/conditions.ts';
-	import { sampleAt, TIMELINE_HOURS } from '#lib/weather/timeline.ts';
+	import { curveShape, sampleAt, TIMELINE_HOURS } from '#lib/weather/timeline.ts';
 	import type { Forecast } from '#lib/weather/types.ts';
+	import { axisPadding, hourMarks } from './axis.ts';
 
 	/**
 	 * The temperature curve of the next 24 hours forms the horizon of the sky.
@@ -35,26 +36,19 @@
 	const STEPS = TIMELINE_HOURS * 4;
 
 	let width = $state(0);
-	/** The curve is as wide as the text, see --page-width in app.css. */
-	const pageWidth = $derived(Math.min(Math.max(1180, width * 0.6), 1560));
-	const padding = $derived(Math.max(24, (width - pageWidth) / 2 + Math.max(20, width * 0.04)));
+	const padding = $derived(axisPadding(width));
 	const x = $derived((hour: number) => padding + (hour / TIMELINE_HOURS) * (width - 2 * padding));
 
 	const samples = $derived(
 		Array.from({ length: STEPS + 1 }, (_, i) => sampleAt(forecast, start + (i / 4) * HOUR))
 	);
 
-	const curve = $derived.by(() => {
-		const temperatures = samples.map(({ temperature }) => temperature);
-		const highest = Math.max(...temperatures);
-		const range = Math.max(highest - Math.min(...temperatures), 4);
-		return temperatures.map((_, i) => {
-			// Average over two hours, a horizon has no corners.
-			const near = temperatures.slice(Math.max(0, i - 4), i + 5);
-			const mean = near.reduce((sum, value) => sum + value, 0) / near.length;
-			return { x: x(i / 4), y: CURVE_TOP + ((highest - mean) / range) * CURVE_HEIGHT };
-		});
-	});
+	const curve = $derived(
+		curveShape(samples.map(({ temperature }) => temperature)).map((depth, i) => ({
+			x: x(i / 4),
+			y: CURVE_TOP + depth * CURVE_HEIGHT
+		}))
+	);
 
 	const line = $derived(
 		`M-2 ${curve[0].y}` +
@@ -80,23 +74,15 @@
 		})
 	);
 
-	/** Labels sit on full local hours, less densely on narrow screens. */
-	const labels = $derived.by(() => {
-		const spacing = width < 620 ? 4 : 2;
-		const offset = forecast.utcOffsetSeconds * 1000;
-		const first = Math.ceil((start + offset) / (spacing * HOUR)) * spacing * HOUR - offset;
-		const result = [];
-		for (let time = first; time <= start + TIMELINE_HOURS * HOUR; time += spacing * HOUR) {
-			const position = x((time - start) / HOUR);
-			if (position < padding + 14) continue;
-			result.push({
-				x: position,
-				hour: String(localHour(time, forecast.utcOffsetSeconds)).padStart(2, '0'),
+	const labels = $derived(
+		hourMarks(start, forecast.utcOffsetSeconds, width)
+			.map(({ time, position, label: hour }) => ({
+				x: x(position),
+				hour,
 				temperature: formatDegrees(sampleAt(forecast, time).temperature)
-			});
-		}
-		return result;
-	});
+			}))
+			.filter((mark) => mark.x >= padding + 14)
+	);
 
 	const knob = $derived(curve[Math.round(hours * 4)]);
 	/** Keeps the label inside the page at both ends of the curve. */

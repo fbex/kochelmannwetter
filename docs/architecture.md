@@ -123,6 +123,8 @@ sequenceDiagram
 4. Once per minute, and when the tab or the network comes back, the page moves "now" forward. It loads again if the last successful answer is older than 15 minutes, because Open-Meteo updates its current values that often. After a failure, this means another try every minute. Hidden tabs load nothing.
 5. The open radar checks once per minute as well and loads new images after 5 minutes, the interval of the measurements.
 
+The [overview](#overview-of-all-places) loads the other places when it is opened.
+
 The class `Weather` in `src/lib/state/weather.svelte.ts` holds the result:
 
 | Field        | Meaning                                                                                              |
@@ -175,6 +177,17 @@ flowchart LR
 - Without WebGL 2, a gradient replaces the sky and everything else keeps working.
 - The sun position is calculated in the app, because sunrise and sunset times have no meaning during polar day and polar night.
 
+## Overview of all places
+
+The overview shows the favourites and the selected place at the same moment. Each place is a strip of sky that ends in its temperature curve, and below the curve the sky of the next place begins. It is offered from two places on. Phones have no room for the tabs then, so the button with the name of the place takes their position.
+
+- One slider moves all places. Its axis shows the time of the device, because the places can lie in different time zones. Where the time differs, the strip names its own.
+- Opening a place keeps the chosen moment. The strip grows into the full view with a [view transition](https://developer.mozilla.org/en-US/docs/Web/API/View_Transition_API). Browsers without it, and people who prefer reduced motion, get the new view at once.
+- `src/lib/state/overview-weather.svelte.ts` loads forecast and alerts for each place separately, so one failure does not affect the others. Air quality is left out, because the strips do not show it.
+- The view of one place and the overview hand their weather to each other. Nothing is loaded twice within 15 minutes.
+- A place without a forecast has no drawn sky and a straight horizon, because any sky would look like its weather. Old forecasts show their time, and missing alerts are mentioned below the strips.
+- With more places than fit, the strips scroll and the slider stays at the bottom.
+
 ## Rain radar
 
 ```mermaid
@@ -216,6 +229,16 @@ The sky has to look sharp on displays with a high pixel density, up to 5K, witho
 - On displays with a wide colour range (P3), the canvas uses it.
 - The moon shows its true phase. Its position, and that of the sun from left to right, are chosen for the picture.
 - `common.glsl` is put in front of every shader that looks at the sky. Camera, sun and air are the same in all passes.
+
+### Several skies at once
+
+The strips of the overview are drawn by the same shaders.
+
+- Browsers allow only a few graphics contexts per page. `SkyGraphics` in `src/lib/sky/graphics.ts` holds the context, the shaders and the noise. The large sky has its own, all strips share a second one. Each strip then copies its picture into its own canvas.
+- Together, the strips have about as many pixels as one full sky, and the large sky stands still behind them. Strips that are scrolled out of view are not drawn. The frame rate has not been measured on real devices yet (2026-12-28).
+- A strip is a window into the full sky, not a squeezed picture of it. The window follows the sun and the moon, so that they stay in view.
+- Clouds, stars and the position of the moon differ from strip to strip. Otherwise, five clear nights would be the same picture five times.
+- There is no lightning in the strips. Several thunderstorms at once would flash too often for people with photosensitive epilepsy.
 
 ### Beyond the upper edge
 
@@ -317,7 +340,7 @@ Messengers and social networks show a preview of a shared link. They read the de
 | Kind          | Files                        | Covers                                                                                       |
 | ------------- | ---------------------------- | -------------------------------------------------------------------------------------------- |
 | Unit tests    | `*.spec.ts` next to the code | Logic without a browser: adapter, formats, colour scales and the mapping from weather to sky |
-| Browser tests | `src/routes/*.e2e.ts`        | What a user can do, in the production build: main page, radar, offline use                   |
+| Browser tests | `src/routes/*.e2e.ts`        | What a user can do, in the production build: main page, overview, radar, offline use         |
 
 - Nothing calls the live services. Unit tests pass the recorded responses to the adapter through its `fetch` option. Browser tests intercept the requests (`src/routes/e2e-helpers.ts`) and set the clock to the time of the recording.
 - The offline tests are the only ones that allow the service worker. In the others, it would answer from its copy and fill it on every page load.

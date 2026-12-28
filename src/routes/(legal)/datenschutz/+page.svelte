@@ -60,7 +60,8 @@
 			deine IP-Adresse. Hast du schon einen Ort gewählt oder öffnest du den Link zu einem Ort,
 			verbindet sich die App gleich beim Öffnen mit Open-Meteo, sonst erst, wenn du suchst oder
 			deinen Standort verwendest. Kennt dein Gerät den Ort eines Links noch nicht, fragt die App ihn
-			anhand seiner Nummer bei Open-Meteo ab.
+			anhand seiner Nummer bei Open-Meteo ab. Öffnest du den Überblick, fragt sie die Vorhersage für
+			alle Orte ab, die er zeigt, und für die Orte in Deutschland auch die Warnungen.
 		</p>
 		<p>
 			Open-Meteo speichert nach eigenen Angaben Protokolle, die IP-Adressen und Koordinaten
