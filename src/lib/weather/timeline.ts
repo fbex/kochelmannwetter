@@ -15,6 +15,7 @@ export interface Sample {
 	clouds: number;
 	precipitation: number;
 	windSpeed: number;
+	windGusts: number;
 }
 
 /** False if a forecast is too old for the whole timeline. Its end would then be made up. */
@@ -38,8 +39,11 @@ export function sampleAt(forecast: Forecast, time: number): Sample {
 		clouds: between('clouds'),
 		windSpeed: between('windSpeed'),
 		condition: (weight < 0.5 ? from : to).condition,
-		precipitation: precipitationAt(forecast, time)
+		precipitation: precipitationAt(forecast, time),
+		windGusts: 0
 	};
+	// Gusts are never weaker than the wind itself.
+	sample.windGusts = covering(hourly, time, HOUR)?.windGusts ?? sample.windSpeed;
 
 	// The current values are more precise than the interpolated hourly ones.
 	if (Math.abs(time - current.time) < QUARTER) {
@@ -47,6 +51,7 @@ export function sampleAt(forecast: Forecast, time: number): Sample {
 		sample.feelsLike = current.feelsLike;
 		sample.clouds = current.clouds;
 		sample.windSpeed = current.windSpeed;
+		sample.windGusts = current.windGusts;
 		sample.condition = current.condition;
 	}
 	// The 15-minute steps can show a shower that the hourly condition misses.
@@ -56,12 +61,12 @@ export function sampleAt(forecast: Forecast, time: number): Sample {
 	return sample;
 }
 
-/** Each precipitation value covers the step that ends at its time. */
-function precipitationAt({ nextHours, hourly }: Forecast, time: number): number {
-	const covering = (steps: { time: number; precipitation: number }[], length: number) =>
-		steps.find((step) => time <= step.time && time > step.time - length)?.precipitation;
-	return covering(nextHours, QUARTER) ?? covering(hourly, HOUR) ?? 0;
-}
+/** Precipitation and gusts cover the step that ends at their time. */
+const covering = <T extends { time: number }>(steps: T[], time: number, length: number) =>
+	steps.find((step) => time <= step.time && time > step.time - length);
+
+const precipitationAt = ({ nextHours, hourly }: Forecast, time: number): number =>
+	(covering(nextHours, time, QUARTER) ?? covering(hourly, time, HOUR))?.precipitation ?? 0;
 
 /**
  * Shape of a temperature curve: 0 for the warmest moment, 1 for the coldest. `temperatures` has

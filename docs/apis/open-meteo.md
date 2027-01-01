@@ -33,7 +33,7 @@ Requests with more than 10 weather variables or more than 2 weeks count as sever
 Variables:
 
 - **current:** `temperature_2m`, `apparent_temperature`, `relative_humidity_2m`, `weather_code`, `cloud_cover`, `wind_speed_10m`, `wind_gusts_10m`, `wind_direction_10m`
-- **hourly:** `temperature_2m`, `apparent_temperature`, `precipitation`, `cloud_cover`, `weather_code`, `wind_speed_10m`
+- **hourly:** `temperature_2m`, `apparent_temperature`, `precipitation`, `cloud_cover`, `weather_code`, `wind_speed_10m`, `wind_gusts_10m`
 - **daily:** `weather_code`, `temperature_2m_max`, `temperature_2m_min`, `precipitation_probability_max`, `sunrise`, `sunset`, `uv_index_max`
 
 Shortened real response for Munich:
@@ -68,6 +68,7 @@ Shortened real response for Munich:
 - **All times of a response use the one `utc_offset_seconds`**, even beyond a clock change. After the change they are an hour off the local time. The adapter therefore uses the offset only to read the times, and the app shows them with the name in `timezone`. Checked on 2026-12-28 with hourly values of the air quality service across 25 October 2026: that day has 24 hours instead of 25, and the summer days before it already use the winter offset.
 - **Columns, not rows:** `hourly`, `daily` and `minutely_15` return one array per variable. The same index means the same point in time.
 - **Precipitation is a sum of the preceding step.** The hourly value for 17:00 covers 16:00 to 17:00. The adapter converts all sums to mm/h.
+- **Gusts are the maximum of the preceding hour**, so the value for 17:00 covers 16:00 to 17:00 as well.
 - **15-minute values** are truly modelled only in parts of Central Europe and North America. Elsewhere they are interpolated from hourly values, so a rain notice is less precise there.
 - **`weather_code`** is a WMO code. The adapter maps it to a condition.
 

@@ -175,7 +175,8 @@
 
 	const bubble = $derived.by(() => {
 		if (!ground) return null;
-		const headgear = ground.mood.umbrella ? 17 : ground.mood.asleep ? 9 : 3;
+		const { umbrella, storm, asleep } = ground.mood;
+		const headgear = umbrella ? (storm ? 21 : 17) : asleep ? 9 : 3;
 		return {
 			x: Math.min(Math.max(ground.frogX, BUBBLE_WIDTH / 2), width - BUBBLE_WIDTH / 2),
 			y: ground.line(ground.frogX) - (FROG_HEIGHT + headgear) * pixel

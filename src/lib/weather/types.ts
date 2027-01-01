@@ -56,6 +56,11 @@ export interface HourlyWeather {
 	/** Rate during the hour that ends at `time`. */
 	precipitation: number;
 	windSpeed: number;
+	/**
+	 * Strongest gust during the hour that ends at `time`. Null if the model does not provide it,
+	 * missing in forecasts that were saved before the app asked for it.
+	 */
+	windGusts?: number | null;
 }
 
 export interface PrecipitationStep {

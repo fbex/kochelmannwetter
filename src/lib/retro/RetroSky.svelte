@@ -5,7 +5,7 @@
 	import type { Scene } from '#lib/sky/scene.ts';
 	import { dither, interlacedRow, level, threshold } from './dither.ts';
 	import type { FrogMood } from './mood.ts';
-	import { drawFrog, FROG_HEIGHT, FROG_WIDTH } from './sprites.ts';
+	import { drawFrog, FROG_HEIGHT, FROG_WIDTH, frogMargins, LEAVES, stamp } from './sprites.ts';
 
 	/** The temperature curve in CSS pixels, and the frog that sits on it. */
 	export interface Ground {
@@ -45,6 +45,8 @@
 	const GROUND_DEPTH = 30;
 	/** Height of the frog in the frames of a hop. */
 	const HOP = [0, 3, 5, 3];
+	/** Frames for which the frog hides its eyes after a lightning. */
+	const FRIGHT = 20;
 
 	const columns = $derived(Math.ceil(width / pixel));
 	const rows = $derived(Math.ceil(height / pixel));
@@ -76,6 +78,8 @@
 	let tick = 5;
 	/** Index in HOP. */
 	let hop = 0;
+	/** Frames until the frog dares to look again. */
+	let fright = 0;
 	let frogColumn: number | null = null;
 	let visible = true;
 	const copy = scratch();
@@ -118,6 +122,15 @@
 			const y = (i * 97 + Math.floor(tick * (0.8 + (i % 3) * 0.4))) % rows;
 			const size = i % 3 === 0 ? 2 : 1;
 			context.fillRect(modulo(x, columns), y, size, size);
+		}
+	}
+
+	/** They fly above the ground, in the direction of the clouds. */
+	function drawLeaves(context: CanvasRenderingContext2D, line: NonNullable<typeof surface>) {
+		for (let i = 0; i < columns / 24; i++) {
+			const x = modulo(i * 67 - tick * (5 + (i % 3)), columns);
+			const y = line[x].top - 8 - ((i * 23) % 50) + Math.round(4 * Math.sin(tick / 4 + i));
+			stamp(context, LEAVES[((tick >> 1) + i) % 2], x, y);
 		}
 	}
 
@@ -167,9 +180,17 @@
 			context.putImageData(image, 0, 0);
 		}
 		if (surface && ground && frogColumn !== null) {
-			const x = Math.min(columns - FROG_WIDTH - 1, Math.max(1, frogColumn - FROG_WIDTH / 2));
+			const { mood } = ground;
+			const [left, right] = frogMargins(mood);
+			const x = Math.min(columns - FROG_WIDTH - right, Math.max(left, frogColumn - FROG_WIDTH / 2));
 			const { top } = surface[Math.min(columns - 1, Math.max(0, frogColumn))];
-			drawFrog(context, x, top - FROG_HEIGHT + 2 - HOP[hop], ground.mood, tick);
+			if (mood.storm) drawLeaves(context, surface);
+			drawFrog(context, x, top - FROG_HEIGHT + 2, mood, {
+				tick,
+				hop: HOP[hop],
+				// Without lightning to react to, a still picture shows the fright itself.
+				startled: mood.thunder && (paused || fright > 0)
+			});
 		}
 	}
 
@@ -180,7 +201,7 @@
 			canvas,
 			{ ...scene, rain: 0, snow: 0 },
 			(color) => root.style.setProperty('--sky-edge', color),
-			{ pixel, onframe: take }
+			{ pixel, onframe: take, onstrike: () => (fright = FRIGHT) }
 		);
 		if (!renderer) {
 			$effect(() => {
@@ -211,6 +232,7 @@
 				if (!visible || document.hidden) return;
 				if (hop > 0) hop = (hop + 1) % HOP.length;
 				if (!paused) tick++;
+				if (fright > 0) fright--;
 				paint(canvas);
 			}, FRAME_TIME);
 			return () => clearInterval(timer);
