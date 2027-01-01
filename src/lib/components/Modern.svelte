@@ -176,7 +176,8 @@
 						<div class={['actions', { shared: hasRadar && alert }]}>
 							{#if hasRadar}
 								<button class="action" aria-label="Regenradar" onclick={onradar}>
-									<Icon name="radar" /> <span><span class="long">Regen</span>radar</span>
+									<Icon name="radar" />
+									<span class="long">Regenradar</span><span class="short">Radar</span>
 								</button>
 							{/if}
 							{#if path}
@@ -378,6 +379,10 @@
 		padding-inline: 16px;
 	}
 
+	.short {
+		display: none;
+	}
+
 	.now > .action {
 		margin-top: 18px;
 	}
@@ -456,11 +461,14 @@
 
 		.shared .action {
 			flex: none;
-			text-transform: capitalize;
 		}
 
 		.shared .long {
 			display: none;
+		}
+
+		.shared .short {
+			display: inline;
 		}
 	}
 </style>

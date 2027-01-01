@@ -129,6 +129,10 @@ test('keeps the alert clear of the temperature curve on phones', async ({ page }
 		// The label of the knob rises up to 12 pixels above the drawing.
 		expect(alert.y + alert.height).toBeLessThanOrEqual(horizon.y - 10);
 		if (fits) expect(horizon.y + horizon.height).toBeLessThanOrEqual(height + 1);
+		// The short name for the little room beside the alert. A phone once showed it in lower case.
+		await expect(page.getByRole('button', { name: 'Regenradar' })).toHaveText('Radar', {
+			useInnerText: true
+		});
 	}
 });
 
