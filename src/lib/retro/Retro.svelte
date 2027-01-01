@@ -948,6 +948,7 @@
 
 		.when {
 			font-size: 18px;
+			line-height: 1.3;
 		}
 
 		.temperature {
@@ -967,25 +968,41 @@
 			font-size: 17px;
 		}
 
-		.now {
-			position: relative;
-		}
-
 		.actions {
 			margin-top: 8px;
 		}
 
-		/* Beside the temperature, so that the curve and its hours stay on the screen. */
+		/*
+		 * The buttons sit beside the temperature, so that the curve and its hours stay on the screen.
+		 * The line above keeps the full width, because a long time and place need it.
+		 */
+		.now:has(.plain) {
+			display: grid;
+			grid-template-columns: minmax(0, 1fr) auto;
+		}
+
+		.now > :global(*),
+		.actions .alert {
+			grid-column: 1 / -1;
+		}
+
+		.now .temperature {
+			grid-area: 2 / 1;
+		}
+
+		.actions:has(.plain) {
+			display: contents;
+		}
+
 		.plain {
-			position: absolute;
-			top: 12px;
-			right: 0;
+			grid-area: 2 / 2;
 			flex-direction: column;
 			align-items: end;
-			gap: 8px;
+			gap: 4px;
 		}
 
 		.actions .alert {
+			margin-top: 4px;
 			font-size: 16px;
 		}
 

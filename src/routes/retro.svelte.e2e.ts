@@ -134,6 +134,32 @@ test('fits on phones without covering the alert', async ({ page }) => {
 	expect(width).toBe(390);
 });
 
+test('keeps the buttons clear of a long time and place on phones', async ({ page }) => {
+	await page.setViewportSize({ width: 390, height: 664 });
+	await page.addInitScript(() =>
+		localStorage.setItem(
+			'kochelmannwetter:selected',
+			JSON.stringify({
+				id: '2922530',
+				name: 'Garmisch-Partenkirchen',
+				region: 'Bayern',
+				country: 'Deutschland',
+				countryCode: 'DE',
+				latitude: 47.49209,
+				longitude: 11.09576
+			})
+		)
+	);
+	await page.goto('/retro');
+	await slider(page).press('End');
+	const time = page.getByText('Morgen, 16:45 Uhr in Garmisch-Partenkirchen');
+	const { y, height } = (await time.boundingBox())!;
+	for (const name of ['Regenradar', 'Garmisch-Partenkirchen teilen']) {
+		const button = (await page.getByRole('button', { name }).boundingBox())!;
+		expect(button.y).toBeGreaterThanOrEqual(y + height);
+	}
+});
+
 test('draws the sky at any size', async ({ page }) => {
 	await page.goto('/retro');
 	await chooseMunich(page);
