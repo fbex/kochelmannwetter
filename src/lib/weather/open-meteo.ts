@@ -25,7 +25,8 @@ const HOURLY = [
 	'precipitation',
 	'cloud_cover',
 	'weather_code',
-	'wind_speed_10m'
+	'wind_speed_10m',
+	'wind_gusts_10m'
 ];
 const DAILY = [
 	'weather_code',
@@ -63,6 +64,8 @@ interface ForecastResponse {
 		cloud_cover: number[];
 		weather_code: number[];
 		wind_speed_10m: number[];
+		/** Missing in older responses, such as the recorded one. */
+		wind_gusts_10m?: (number | null)[];
 	};
 	daily: {
 		time: string[];
@@ -147,7 +150,8 @@ export function toForecast(response: ForecastResponse): Forecast {
 			condition: conditionFromWmoCode(hourly.weather_code[i]),
 			clouds: hourly.cloud_cover[i] / 100,
 			precipitation: hourly.precipitation[i] ?? 0,
-			windSpeed: hourly.wind_speed_10m[i]
+			windSpeed: hourly.wind_speed_10m[i],
+			windGusts: hourly.wind_gusts_10m?.[i] ?? null
 		})),
 		nextHours: quarters.time.map((time, i) => ({
 			time: toInstant(time),

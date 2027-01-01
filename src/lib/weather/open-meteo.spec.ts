@@ -40,6 +40,13 @@ describe('toForecast', () => {
 		});
 	});
 
+	it('reads gusts where the model provides them', () => {
+		const gusts = forecastResponse.hourly.time.map((_, i) => (i === 1 ? null : 40 + i));
+		const hourly = { ...forecastResponse.hourly, wind_gusts_10m: gusts };
+		const rows = toForecast({ ...forecastResponse, hourly }).hourly;
+		expect(rows.slice(0, 3).map((row) => row.windGusts)).toEqual([40, null, 42]);
+	});
+
 	it('converts 15-minute sums to hourly rates', () => {
 		expect(forecast.nextHours[2].precipitation).toBeCloseTo(1.6);
 	});

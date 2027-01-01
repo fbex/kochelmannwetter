@@ -27,6 +27,15 @@ describe('sampleAt', () => {
 		expect(sampleAt(forecast, at('2026-12-28T05:30')).precipitation).toBeCloseTo(0.3);
 	});
 
+	it('takes the gusts of the running hour, or the wind if they are unknown', () => {
+		const gusty = forecast.hourly.map((hour, i) => ({ ...hour, windGusts: i * 10 }));
+		const sample = (time: string) => sampleAt({ ...forecast, hourly: gusty }, at(time));
+		expect(sample('2026-12-27T18:10').windGusts).toBe(30);
+		expect(sample('2026-12-27T19:00').windGusts).toBe(30);
+		expect(sampleAt(forecast, forecast.current.time).windGusts).toBe(16.6);
+		expect(sampleAt(forecast, at('2026-12-27T20:00')).windGusts).toBe(9.2);
+	});
+
 	it('stays within the forecast', () => {
 		expect(sampleAt(forecast, at('2027-02-01T00:00')).temperature).toBe(6.9);
 	});

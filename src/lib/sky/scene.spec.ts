@@ -9,7 +9,8 @@ const sample: Sample = {
 	condition: 'clear',
 	clouds: 0.1,
 	precipitation: 0,
-	windSpeed: 12
+	windSpeed: 12,
+	windGusts: 20
 };
 const noon = { elevation: 40, hoursFromNoon: 0 };
 

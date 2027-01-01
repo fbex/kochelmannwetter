@@ -80,6 +80,8 @@ export interface Coarse {
 	/** Width of a pixel in CSS pixels. */
 	pixel: number;
 	onframe: (canvas: HTMLCanvasElement) => void;
+	/** Called in the moment lightning strikes. */
+	onstrike?: () => void;
 }
 
 interface Target {
@@ -349,7 +351,10 @@ export class SkyRenderer {
 			this.#driftStep += step * DRIFT_SPEED * this.#scene.wind;
 			// Strips stay calm. Several thunderstorms at once would flash too often for sensitive people.
 			const strike = this.#copy ? null : this.#lightning.update(step, this.#scene.storm);
-			if (strike) this.#drawLightning(resources, strike);
+			if (strike) {
+				this.#drawLightning(resources, strike);
+				this.#coarse?.onstrike?.();
+			}
 			this.#adaptQuality(seconds);
 		}
 		if (still || this.#moving || now - this.#lastClouds >= CLOUD_INTERVAL - TOLERANCE) {

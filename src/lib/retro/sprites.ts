@@ -32,7 +32,7 @@ export interface Sprite {
 }
 
 /** Draws rows of letters. Each letter is a colour of INK, a dot stays empty. */
-function stamp(
+export function stamp(
 	context: Context,
 	rows: string[],
 	x: number,
@@ -79,72 +79,206 @@ const BODY = mirror([
 	'KKKKKKKK.....'
 ]);
 
-/** x and y are the upper left corner of the frog itself, the umbrella and the cap reach beyond. */
+const HAND = [
+	'..KK.KK.KK',
+	'.KGGKGGKGGK',
+	'.KGGKGGKGGK',
+	'.KGGGGGGGGK',
+	'KGGGGGGGGK.',
+	'KGGGKKKKK..',
+	'KGGGK......',
+	'KGGGK......'
+];
+const LEFT_HAND = HAND.map((row) => row.padEnd(11, '.'));
+const RIGHT_HAND = LEFT_HAND.map((row) => [...row].reverse().join(''));
+
+const ICE_CREAM = [
+	'..RR..',
+	'.RWRR.',
+	'RWRRRR',
+	'RRRRRR',
+	'OOOOOO',
+	'.OUOU.',
+	'.UOUO.',
+	'..OU..',
+	'..UO..'
+];
+
+/** What happens to the frog at the moment, apart from the weather. */
+export interface FrogAction {
+	/** Counts up twelve times per second. */
+	tick?: number;
+	/** Hides its eyes from the lightning. */
+	startled?: boolean;
+	/** Height above the ground. */
+	hop?: number;
+}
+
+/**
+ * x and y are the upper left corner of the frog itself when it sits on the ground. Umbrella, cap,
+ * scarf and pool reach beyond.
+ */
 export function drawFrog(
 	context: Context,
 	x: number,
-	y: number,
+	ground: number,
 	mood: Partial<FrogMood>,
-	tick = 0
+	{ tick = 0, startled = false, hop = 0 }: FrogAction = {}
 ) {
-	stamp(context, HEAD, x, y);
+	const y = ground - hop;
+	const fill = (color: string, dx: number, dy: number, width: number, height: number) => {
+		context.fillStyle = INK[color];
+		context.fillRect(x + dx, y + dy, width, height);
+	};
+	if (mood.pool) drawWater(context, x + 13, ground + 9, tick);
+	if (startled) x += tick % 2;
 	stamp(context, BODY, x, y + HEAD.length);
+	// The wind comes from the right, like that in the sky, and pushes the head to the left.
+	const body = x;
+	if (mood.storm) x -= 1 + (Math.floor(tick / 5) % 2);
+	stamp(context, HEAD, x, y);
+
+	if (mood.thunder) {
+		// It looks up, and its mouth trembles.
+		for (const eye of [3, 18]) {
+			fill('W', eye, 3, 5, 2);
+			fill('B', eye + 1, 2, 3, 2);
+		}
+		fill('G', 2, 8, 22, 2);
+		if (startled) fill('K', 11, 9, 4, 2);
+		else for (let i = 0; i < 8; i++) fill('K', 9 + i, 9 + (((i + tick) >> 1) % 2), 1, 1);
+	} else if (mood.storm && !mood.sunglasses) {
+		// It squints against the wind.
+		for (const eye of [2, 17]) {
+			fill('G', eye, 2, 7, 1);
+			fill('K', eye, 3, 7, 1);
+			fill('G', eye, 5, 7, 1);
+		}
+	}
 	if (tick % 44 < 2 || mood.asleep)
-		for (const ex of [2, 17]) {
-			context.fillStyle = INK.G;
-			context.fillRect(x + ex, y + 2, 7, 4);
-			context.fillStyle = INK.K;
-			context.fillRect(x + ex + 1, y + 4, 5, 1);
+		for (const eye of [2, 17]) {
+			fill('G', eye, 2, 7, 4);
+			fill('K', eye + 1, 4, 5, 1);
 		}
 	if (mood.sunglasses) {
-		context.fillStyle = INK.B;
-		context.fillRect(x + 1, y + 2, 24, 1);
-		context.fillRect(x + 2, y + 3, 8, 3);
-		context.fillRect(x + 16, y + 3, 8, 3);
-		context.fillRect(x + 3, y + 6, 6, 1);
-		context.fillRect(x + 17, y + 6, 6, 1);
-		context.fillStyle = INK.W;
+		fill('B', 1, 2, 24, 1);
+		fill('B', 2, 3, 8, 3);
+		fill('B', 16, 3, 8, 3);
+		fill('B', 3, 6, 6, 1);
+		fill('B', 17, 6, 6, 1);
 		for (const g of [4, 18]) {
-			context.fillRect(x + g, y + 3, 2, 1);
-			context.fillRect(x + g - 1, y + 4, 1, 1);
+			fill('W', g, 3, 2, 1);
+			fill('W', g - 1, 4, 1, 1);
 		}
 	}
+	x = body;
 	if (mood.scarf) {
-		context.fillStyle = INK.P;
-		context.fillRect(x + 2, y + 11, 22, 4);
-		context.fillStyle = INK.R;
-		context.fillRect(x + 3, y + 11, 20, 3);
-		context.fillRect(x + 17, y + 14, 4, 5);
-		context.fillStyle = INK.W;
-		for (let i = 5; i < 22; i += 5) context.fillRect(x + i, y + 11, 2, 3);
-		context.fillRect(x + 17, y + 16, 4, 1);
-		context.fillStyle = INK.P;
-		context.fillRect(x + 21, y + 14, 1, 5);
-	}
-	if (mood.umbrella) drawUmbrella(context, x + 13, y - 11);
-	if (mood.asleep && !mood.umbrella) {
-		for (let i = 0; i < 8; i++) {
-			context.fillStyle = i % 4 < 2 ? INK.M : INK.N;
-			context.fillRect(x + 7 + i, y - i + 2, 14 - Math.round(i * 1.2), 1);
+		fill('P', 2, 11, 22, 4);
+		fill('R', 3, 11, 20, 3);
+		for (let i = 5; i < 22; i += 5) fill('W', i, 11, 2, 3);
+		if (mood.storm) {
+			for (let i = 0; i < SCARF_REACH; i++) {
+				const wave = Math.round(1.6 * Math.sin(tick * 1.1 - i * 0.55) * Math.min(1, i / 5));
+				fill(i % 5 > 2 ? 'W' : 'R', 2 - i, 10 + wave, 1, 4);
+				fill('P', 2 - i, 14 + wave, 1, 1);
+			}
+		} else {
+			fill('R', 17, 14, 4, 5);
+			fill('W', 17, 16, 4, 1);
+			fill('P', 21, 14, 1, 5);
 		}
-		context.fillStyle = INK.W;
-		context.fillRect(x + 6, y + 2, 15, 2);
-		context.fillRect(x + 18, y - 6, 4, 4);
+	}
+	if (startled) {
+		stamp(context, LEFT_HAND, x, y + 1, { G: INK.L });
+		stamp(context, RIGHT_HAND, x + 15, y + 1, { G: INK.L });
+	}
+	if (mood.umbrella) {
+		if (mood.storm) drawBrokenUmbrella(context, x + 27, y - 11, tick);
+		else drawUmbrella(context, x + 13, y - 11);
+	}
+	if (mood.asleep && !mood.umbrella) {
+		for (let i = 0; i < 8; i++)
+			fill(i % 4 < 2 ? 'M' : 'N', 7 + i, 2 - i, 14 - Math.round(i * 1.2), 1);
+		fill('W', 6, 2, 15, 2);
+		fill('W', 18, -6, 4, 4);
 	}
 	if (mood.asleep) {
 		const z = Math.floor(tick / 8) % 3;
 		for (let i = 0; i <= z; i++)
 			stamp(context, ['WWWW', '..W.', '.W..', 'WWWW'], x + 27 + i * 5, y + 1 - i * 6);
 	}
+	if (mood.pool) {
+		// Every few seconds it licks the ice cream.
+		const licks = tick % 50 > 40;
+		if (licks) fill('R', 20, 8, 5, 2);
+		stamp(context, ICE_CREAM, x + (licks ? 24 : 26), y + 2);
+		stamp(context, ['KKKKK.', 'GGGGGK', 'GGGGGK', 'KKKKK.'], x + 22, y + 9);
+		drawPool(context, x + 13, ground + 12);
+	}
 }
 
+/** Length of the scarf in a storm. */
+const SCARF_REACH = 15;
+const POOL_RADIUS = 21;
+
+/** Pixels to the left and right of the frog that have to stay on the screen. */
+export function frogMargins(mood: FrogMood): [left: number, right: number] {
+	if (mood.pool) return [9, 9];
+	if (mood.storm) return [mood.scarf ? SCARF_REACH : 3, mood.umbrella ? 12 : 1];
+	return [1, 1];
+}
+
+/** The far side of the pool, which lies behind the frog. */
+function drawWater(context: Context, cx: number, y: number, tick: number) {
+	for (let j = -4; j <= 5; j++) {
+		const half = Math.round(POOL_RADIUS * Math.sqrt(1 - (j / 6) ** 2));
+		context.fillStyle = '#006699';
+		context.fillRect(cx - half, y + j, half * 2, 1);
+		context.fillStyle = j < -2 ? '#ffff00' : '#33ccff';
+		context.fillRect(cx - half + 1, y + j, half * 2 - 2, 1);
+	}
+	context.fillStyle = INK.W;
+	for (let i = 0; i < 4; i++) {
+		const side = i % 2 ? 1 : -1;
+		const glint = (Math.floor(tick / 4) + i * 2) % 4;
+		context.fillRect(cx + side * (14 + glint) - 1, y + i - 1, 3, 1);
+	}
+}
+
+/** The near side: two inflated rings. */
+function drawPool(context: Context, cx: number, y: number) {
+	for (let ring = 0; ring < 2; ring++)
+		for (let j = 0; j < 4; j++) {
+			const half = POOL_RADIUS - (j === 0 || j === 3 ? 1 : 0) - ring;
+			for (let i = -half; i < half; i++) {
+				const edge = i === -half || i === half - 1 || (ring === 1 && j === 3);
+				const blue = Math.floor((i + 24) / 6) % 2;
+				context.fillStyle = edge
+					? '#006699'
+					: j === 1
+						? INK.W
+						: blue
+							? j === 3
+								? '#0066cc'
+								: '#0099ff'
+							: j === 3
+								? '#ff9900'
+								: '#ffff00';
+				context.fillRect(cx + i, y + ring * 4 + j, 1, 1);
+			}
+		}
+}
+
+const UMBRELLA_RADIUS = 19;
+/** Number of the coloured segment, counted from the left. */
+const segment = (i: number) => (i + UMBRELLA_RADIUS) / 7.8;
+
 function drawUmbrella(context: Context, cx: number, y: number) {
-	const R = 19;
+	const R = UMBRELLA_RADIUS;
 	for (let i = -R; i <= R; i++) {
 		const top = Math.round(12 - 12 * Math.sqrt(1 - (i / (R + 0.5)) ** 2));
-		const seg = Math.floor((i + R) / 7.8);
-		const scallop = Math.round(2 * Math.abs(Math.cos(((i + R) / 7.8) * Math.PI)));
-		context.fillStyle = seg % 2 ? INK.W : INK.R;
+		const scallop = Math.round(2 * Math.abs(Math.cos(segment(i) * Math.PI)));
+		context.fillStyle = Math.floor(segment(i)) % 2 ? INK.W : INK.R;
 		context.fillRect(cx + i, y - 3 + top, 1, 10 - top + scallop);
 		context.fillStyle = INK.P;
 		context.fillRect(cx + i, y - 4 + top, 1, 1);
@@ -155,6 +289,38 @@ function drawUmbrella(context: Context, cx: number, y: number) {
 	context.fillRect(cx + 11, y + 25, 4, 1);
 	context.fillRect(cx + 11, y + 23, 1, 2);
 }
+
+/** Turned inside out by the wind. cx is the position of the stick. */
+function drawBrokenUmbrella(context: Context, cx: number, y: number, tick: number) {
+	const R = UMBRELLA_RADIUS - 2;
+	const flap = Math.floor(tick / 2) % 2;
+	context.fillStyle = INK.B;
+	context.fillRect(cx, y + 8, 1, 17);
+	context.fillRect(cx - 3, y + 25, 4, 1);
+	context.fillRect(cx - 3, y + 23, 1, 2);
+	for (let i = -R; i <= R; i++) {
+		const side = Math.abs(i) / R;
+		// The left half is pulled further up, the edges flutter.
+		const rise = (i < 0 ? 10 : 8) * side ** 1.4 + (side > 0.6 ? flap : 0);
+		const scallop = Math.round(2 * Math.abs(Math.cos(segment(i) * Math.PI)));
+		const bottom = Math.round(y + 9 - rise);
+		context.fillStyle = Math.floor(segment(i)) % 2 ? INK.W : INK.R;
+		context.fillRect(cx + i, bottom - 5 - scallop, 1, 5 + scallop);
+		context.fillStyle = INK.P;
+		context.fillRect(cx + i, bottom, 1, 1);
+		// Bent ribs stick out where two segments meet and at both ends.
+		if (i % 8 === 0 || side === 1) {
+			context.fillStyle = INK.B;
+			context.fillRect(cx + i, bottom - 6 - scallop, 1, side === 1 ? 7 + scallop : 2);
+		}
+	}
+}
+
+/** Two frames of a leaf that tumbles through a storm. */
+export const LEAVES = [
+	['.OO', 'OOK', 'K..'],
+	['O..', 'OO.', '.OK']
+];
 
 /** Three of them danced on the first page, although not as frogs. */
 function drawDancer(context: Context, frame: number) {
@@ -440,7 +606,7 @@ export const glyph = (name: keyof typeof GLYPHS, filled = false): Sprite => ({
 export const frog: Sprite = {
 	width: FROG_WIDTH,
 	height: FROG_HEIGHT,
-	draw: (context) => drawFrog(context, 0, 0, {}, 5)
+	draw: (context) => drawFrog(context, 0, 0, {}, { tick: 5 })
 };
 export const dancer: Sprite = { width: 34, height: 30, draw: drawDancer };
 export const siren: Sprite = { width: 20, height: 20, draw: drawSiren };
